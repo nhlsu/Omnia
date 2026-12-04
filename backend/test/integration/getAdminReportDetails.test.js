@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { getAdminReportDetails } from "../../src/getAdminReportDetails.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 
 let mongo;
 const reportId = randomUUID();
@@ -76,4 +79,35 @@ test("returns null when the report does not exist", async () => {
   const report = await getAdminReportDetails(randomUUID());
 
   assert.equal(report, null);
+});
+
+
+test("admin gets report details or 404 when the report is missing", async () => {
+  const app = express();
+
+  // Simulate a signed-in admin in this test.
+  app.use((req, res, next) => {
+    req.user = { id: "test-admin", role: "admin", status: "active" };
+    next();
+  });
+
+  app.use("/api/admin", adminRoutes);
+
+  const found = await request(app)
+    .get(`/api/admin/reports/${reportId}`)
+    .expect(200);
+
+  assert.equal(found.body.success, true);
+  assert.equal(found.body.data.id, reportId);
+  assert.equal(found.body.data.reportedContent, "Coffee maker");
+  assert.equal(found.body.data.decision, "dismissed");
+
+  const missing = await request(app)
+    .get(`/api/admin/reports/${randomUUID()}`)
+    .expect(404);
+
+  assert.deepEqual(missing.body, {
+    success: false,
+    message: "Report not found",
+  });
 });

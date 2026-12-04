@@ -91,4 +91,24 @@ adminRoutes.get("/reports", async (req, res, next) => {
   }
 });
 
+// Get details for one report.
+adminRoutes.get("/reports/:id", async (req, res, next) => {
+  try {
+    const report = await getAdminReportDetails(req.params.id);
+
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Report not found",
+      });
+    }
+
+    return res.json({ success: true, data: report });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+
+
 export default adminRoutes;
