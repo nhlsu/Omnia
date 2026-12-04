@@ -516,3 +516,43 @@ export async function getGiftNotes(req, res) {
 
   res.json({ success: true, data: notes.map(toPublicNote) });
 }
+
+// STEP 22: POST /api/public/gifts/:giftId/notes (W18, G7). Only contributors to THIS gift can post.
+export async function addNote(req, res) {
+
+  // 1. not empty, at most 300 characters
+  const { errors, data } = validateNoteInput(req.body);
+
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ success: false, message: "Please check the form.", errors });
+  }
+
+  // 2. the gift exists
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  // 3. its wishlist is open to guests
+  if (!(await findOpenRegistry(gift.registryId))) {
+    return wishlistUnavailable(res);
+  }
+
+  // 4. the secret token proves this guest pledged to THIS gift
+  const contributor = await findContributorByToken(req, gift._id);
+
+  if (!contributor) {
+    return res.status(403).json({ success: false, message: "Only contributors to this gift can post notes." });
+  }
+
+  // 5. the author's name comes from their PLEDGE, not from the page (nobody can post as someone else)
+  const note = await Note.create({
+    giftId: gift._id,
+    contributionId: contributor._id,
+    authorName: contributor.displayName,
+    text: data.text,
+  });
+
+  res.status(201).json({ success: true, message: "Note posted.", data: toPublicNote(note) });
+}

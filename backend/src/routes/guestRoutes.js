@@ -8,6 +8,8 @@ import {
   cancelReservation,
   createContribution,
   getGiftContributors,
+  getGiftNotes,
+  addNote,
 } from "../controllers/guestController.js";
 
 // All guest routes. They are mounted under /api/public, so this one is
@@ -25,5 +27,8 @@ router.post("/registries/:registryId/reservations/cancel", reservationCodeLimite
 router.post("/gifts/:giftId/contributions", guestWriteLimiter, createContribution);
 // G6: who pledged to this group gift (reading only, so no write limiter)
 router.get("/gifts/:giftId/contributions", getGiftContributors);
+// G7: group gift notes, contributors only (the token is checked in the controller)
+router.get("/gifts/:giftId/notes", getGiftNotes);
+router.post("/gifts/:giftId/notes", guestWriteLimiter, addNote);
 
 export default router;
