@@ -114,6 +114,32 @@ adminRoutes.get("/reports/:id", async (req, res, next) => {
   }
 });
 
+// Resolve or dismiss a report.
+adminRoutes.patch("/reports/:id/decision", async (req, res, next) => {
+  try {
+    const report = await decideAdminReport(req.params.id, req.body, req.user.id);
+
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: "Report not found",
+      });
+    }
+
+    return res.json({ success: true, data: report });
+  } catch (error) {
+    if (error instanceof AdminReportDecisionInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminReportConflictError) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
+
+    return next(error);
+  }
+});
+
 
 
 export default adminRoutes;

@@ -10,8 +10,8 @@ import {
 } from "lucide-react";
 import "./AdminPage.css";
 import {
-  addOccasionType, addStore, deleteGift, loadAdminData,
-  setRegistryHidden, updateOccasionType, updateReportStatus,
+   addOccasionType, addStore, loadAdminData,
+  setRegistryHidden, updateOccasionType,
   updateStore,
 } from "./adminStore";
 
@@ -389,21 +389,31 @@ function suspendUser(userId, reason) {
 function reactivateUser(userId) {
   return changeUserStatus(userId, "active");
 }
-  function decideReport(report, decision, action, reason) {
-      let next = data;
-      if (decision === "resolved" && action === "hide") {
-        if (!report.registryId) throw new Error("This report is not linked to a wishlist.");
-        next = setRegistryHidden(next, report.registryId, true, reason);
-      }
-      if (decision === "resolved" && action === "remove") {
-        if (!report.giftId) throw new Error("This report is not linked to a gift item.");
-        next = deleteGift(next, report.giftId, reason);
-      }
-      next = updateReportStatus(next, report.id, decision, action || "none", reason);
-      commit(next, decision === "resolved" ? "Report resolved." : "Report dismissed.");
-      setModal(null);
-      setSelectedReportId(null);
+ async function decideReport(report, decision, action, reason) {
+  const response = await fetch(
+    `/api/admin/reports/${encodeURIComponent(report.id)}/decision`,
+    {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, action, reason }),
+    }
+  );
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not save the report decision.");
   }
+
+  setReportsResult((current) => ({
+    ...current,
+    rows: current.rows.filter((item) => item.id !== report.id),
+  }));
+  setReportDetailsResult({ id: null, report: null, error: "" });
+  setModal(null);
+  setSelectedReportId(null);
+  notify(decision === "resolved" ? "Report resolved." : "Report dismissed.");
+}
 
   function restoreRegistry(registryId) {
     perform(() => {
