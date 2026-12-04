@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   AdminOccasionTypeInputError,
   parseAdminOccasionTypeInput,
-} from "../src/adminOccasionTypeInput.js";
+} from "../src/admin/adminOccasionTypeInput.js";
 
 test("trims the occasion name and preserves inactive status", () => {
   const result = parseAdminOccasionTypeInput({

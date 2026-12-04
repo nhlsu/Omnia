@@ -1,4 +1,4 @@
-import OccasionType from "./models/OccasionType.js";
+import OccasionType from "../models/OccasionType.js";
 import { parseAdminOccasionTypeInput } from "./adminOccasionTypeInput.js";
 
 export class AdminOccasionTypeConflictError extends Error {}

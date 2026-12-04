@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { getAdminReportDetails } from "../../src/getAdminReportDetails.js";
+import { getAdminReportDetails } from "../../src/admin/getAdminReportDetails.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requireAdmin } from "../src/requireAdmin.js";
+import { requireAdmin } from "../src/admin/requireAdmin.js";
 
 const cases = [
   ["requires login", undefined, 401],

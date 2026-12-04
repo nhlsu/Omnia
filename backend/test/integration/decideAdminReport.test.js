@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
-import { decideAdminReport } from "../../src/decideAdminReport.js";
+import { decideAdminReport } from "../../src/admin/decideAdminReport.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

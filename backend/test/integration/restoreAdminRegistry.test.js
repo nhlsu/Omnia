@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { restoreAdminRegistry } from "../../src/restoreAdminRegistry.js";
+import { restoreAdminRegistry } from "../../src/admin/restoreAdminRegistry.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

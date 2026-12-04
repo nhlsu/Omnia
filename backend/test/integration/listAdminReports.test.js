@@ -5,7 +5,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import {
   AdminReportFilterError,
   listAdminReports,
-} from "../../src/listAdminReports.js";
+} from "../../src/admin/listAdminReports.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

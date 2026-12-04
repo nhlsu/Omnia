@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { listAdminUsers } from "../../src/listAdminUsers.js";
+import { listAdminUsers } from "../../src/admin/listAdminUsers.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

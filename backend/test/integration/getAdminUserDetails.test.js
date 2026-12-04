@@ -4,7 +4,7 @@ import express from "express";
 import mongoose from "mongoose";
 import request from "supertest";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { getAdminUserDetails } from "../../src/getAdminUserDetails.js";
+import { getAdminUserDetails } from "../../src/admin/getAdminUserDetails.js";
 import adminRoutes from "../../src/routes/adminRoutes.js";
 
 test("admin user details count only the user's own wishlists and gifts", async () => {

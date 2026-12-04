@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   AdminStoreInputError,
   parseAdminStoreInput,
-} from "../src/adminStoreInput.js";
+} from "../src/admin/adminStoreInput.js";
 
 const store = {
   name: " IKEA ",

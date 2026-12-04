@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import SupportedStore from "../../src/models/SupportedStore.js";
-import { addAdminStore, AdminStoreConflictError } from "../../src/addAdminStore.js";
+import { addAdminStore, AdminStoreConflictError } from "../../src/admin/addAdminStore.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";
-import { updateAdminStore } from "../../src/updateAdminStore.js";
+import { updateAdminStore } from "../../src/admin/updateAdminStore.js";
 
 let mongo;
 

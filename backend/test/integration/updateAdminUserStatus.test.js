@@ -5,7 +5,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import {
   AdminSuspensionError,
   updateAdminUserStatus,
-} from "../../src/updateAdminUserStatus.js";
+} from "../../src/admin/updateAdminUserStatus.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";

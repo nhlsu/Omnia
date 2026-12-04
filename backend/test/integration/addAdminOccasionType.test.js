@@ -6,11 +6,11 @@ import OccasionType from "../../src/models/OccasionType.js";
 import {
   addAdminOccasionType,
   AdminOccasionTypeConflictError,
-} from "../../src/addAdminOccasionType.js";
+} from "../../src/admin/addAdminOccasionType.js";
 import express from "express";
 import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";
-import { updateAdminOccasionType } from "../../src/updateAdminOccasionType.js";
+import { updateAdminOccasionType } from "../../src/admin/updateAdminOccasionType.js";
 
 let mongo;
 

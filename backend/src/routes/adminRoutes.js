@@ -1,33 +1,33 @@
 import { Router } from "express";
-import { requireAdmin } from "../requireAdmin.js";
-import { AdminUserQueryError } from "../adminUserListQuery.js";
-import { listAdminUsers } from "../listAdminUsers.js";
-import { getAdminUserDetails } from "../getAdminUserDetails.js";
-import { AdminUserStatusInputError } from "../adminUserStatusInput.js";
+import { requireAdmin } from "../admin/requireAdmin.js";
+import { AdminUserQueryError } from "../admin/adminUserListQuery.js";
+import { listAdminUsers } from "../admin/listAdminUsers.js";
+import { getAdminUserDetails } from "../admin/getAdminUserDetails.js";
+import { AdminUserStatusInputError } from "../admin/adminUserStatusInput.js";
 import {
   AdminSuspensionError,
   updateAdminUserStatus,
-} from "../updateAdminUserStatus.js";
-import { AdminReportFilterError, listAdminReports } from "../listAdminReports.js";
-import { getAdminReportDetails } from "../getAdminReportDetails.js";
-import { AdminReportDecisionInputError } from "../adminReportDecisionInput.js";
+} from "../admin/updateAdminUserStatus.js";
+import { AdminReportFilterError, listAdminReports } from "../admin/listAdminReports.js";
+import { getAdminReportDetails } from "../admin/getAdminReportDetails.js";
+import { AdminReportDecisionInputError } from "../admin/adminReportDecisionInput.js";
 import {
   AdminReportConflictError,
   decideAdminReport,
-} from "../decideAdminReport.js";
-import { restoreAdminRegistry } from "../restoreAdminRegistry.js";
-import { AdminStoreInputError } from "../adminStoreInput.js";
-import { addAdminStore, AdminStoreConflictError } from "../addAdminStore.js";
+} from "../admin/decideAdminReport.js";
+import { restoreAdminRegistry } from "../admin/restoreAdminRegistry.js";
+import { AdminStoreInputError } from "../admin/adminStoreInput.js";
+import { addAdminStore, AdminStoreConflictError } from "../admin/addAdminStore.js";
 import SupportedStore from "../models/SupportedStore.js";
-import { updateAdminStore } from "../updateAdminStore.js";
-import { AdminOccasionTypeInputError } from "../adminOccasionTypeInput.js";
+import { updateAdminStore } from "../admin/updateAdminStore.js";
+import { AdminOccasionTypeInputError } from "../admin/adminOccasionTypeInput.js";
 import {
   addAdminOccasionType,
   AdminOccasionTypeConflictError,
-} from "../addAdminOccasionType.js";
+} from "../admin/addAdminOccasionType.js";
 import OccasionType from "../models/OccasionType.js";
-import { updateAdminOccasionType } from "../updateAdminOccasionType.js";
-import { getAdminDashboard } from "../getAdminDashboard.js";
+import { updateAdminOccasionType } from "../admin/updateAdminOccasionType.js";
+import { getAdminDashboard } from "../admin/getAdminDashboard.js";
 
 
 const adminRoutes = Router();

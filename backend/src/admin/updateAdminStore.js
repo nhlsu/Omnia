@@ -1,4 +1,4 @@
-import SupportedStore from "./models/SupportedStore.js";
+import SupportedStore from "../models/SupportedStore.js";
 import { AdminStoreInputError, parseAdminStoreInput } from "./adminStoreInput.js";
 import { AdminStoreConflictError } from "./addAdminStore.js";
 

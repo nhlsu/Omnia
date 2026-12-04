@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   AdminUserStatusInputError,
   parseAdminUserStatusInput,
-} from "../src/adminUserStatusInput.js";
+} from "../src/admin/adminUserStatusInput.js";
 
 test("trims the suspension reason", () => {
   const result = parseAdminUserStatusInput({

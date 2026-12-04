@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   AdminReportDecisionInputError,
   parseAdminReportDecision,
-} from "../src/adminReportDecisionInput.js";
+} from "../src/admin/adminReportDecisionInput.js";
 
 test("resolving accepts hide or remove and trims the reason", () => {
   for (const action of ["hide", "remove"]) {

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import SupportedStore from "./models/SupportedStore.js";
-import OccasionType from "./models/OccasionType.js";
+import SupportedStore from "../models/SupportedStore.js";
+import OccasionType from "../models/OccasionType.js";
 import { listAdminReports } from "./listAdminReports.js";
 
 export async function getAdminDashboard() {
