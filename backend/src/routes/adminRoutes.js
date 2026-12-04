@@ -19,6 +19,7 @@ import { restoreAdminRegistry } from "../restoreAdminRegistry.js";
 import { AdminStoreInputError } from "../adminStoreInput.js";
 import { addAdminStore, AdminStoreConflictError } from "../addAdminStore.js";
 import SupportedStore from "../models/SupportedStore.js";
+import { updateAdminStore } from "../updateAdminStore.js";
 
 
 const adminRoutes = Router();
@@ -191,6 +192,32 @@ adminRoutes.post("/stores", async (req, res, next) => {
   try {
     const store = await addAdminStore(req.body);
     return res.status(201).json({ success: true, data: store });
+  } catch (error) {
+    if (error instanceof AdminStoreInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminStoreConflictError) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
+
+    return next(error);
+  }
+});
+
+// Update a supported store or change its active status.
+adminRoutes.patch("/stores/:id", async (req, res, next) => {
+  try {
+    const store = await updateAdminStore(req.params.id, req.body);
+
+    if (!store) {
+      return res.status(404).json({
+        success: false,
+        message: "Store not found",
+      });
+    }
+
+    return res.json({ success: true, data: store });
   } catch (error) {
     if (error instanceof AdminStoreInputError) {
       return res.status(400).json({ success: false, message: error.message });
