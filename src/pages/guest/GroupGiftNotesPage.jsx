@@ -1,12 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  addNote,
-  getGiftNotes,
-  getGuestWishlist,
-  getMyContributionId,
-  GIFT_STATUS,
-} from "../../AppContext.jsx";
+import { GIFT_STATUS } from "../../AppContext.jsx";
+import { addNote, getGiftDetails, getGiftNotes } from "../../api/guestApi.js";
 import GuestHeader from "../../components/guest/GuestHeader.jsx";
 import WishlistUnavailable from "../../components/guest/WishlistUnavailable.jsx";
 import "./guest.css";
@@ -32,16 +27,71 @@ function GroupGiftNotesPage() {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
 
-  let wishlist;
-  try {
-    wishlist = getGuestWishlist(registryId);
-  } catch {
-    wishlist = null;
+  // true while the note is on its way (stops a double click)
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Changing this number asks the server again (after posting, to show the new note)
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const [details, setDetails] = useState(null);    // { registry, ownerName, gift, notes }
+  const [status, setStatus] = useState("loading");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    // an async function INSIDE useEffect (useEffect itself can't be async)
+    async function load() {
+      try {
+        // 1. the gift and its wishlist
+        const giftData = await getGiftDetails(giftId);
+
+        if (giftData.registry.id !== registryId) {
+          if (isCurrent) setStatus("unavailable");
+          return;
+        }
+
+        // 2. the notes. 403 = not a contributor -> notes stays null ("Pledge first"), NOT an error
+        let notes = null;
+        try {
+          notes = await getGiftNotes(giftId);
+        } catch (notesError) {
+          if (notesError.status !== 403) throw notesError;   // any other problem -> the big catch below
+        }
+
+        if (!isCurrent) return;
+        setDetails({ ...giftData, notes });
+        setStatus("ready");
+      } catch (loadError) {
+        if (!isCurrent) return;
+
+        if (loadError.status === 404) {
+          setStatus("unavailable");
+        } else {
+          setErrorMessage(loadError.message);
+          setStatus("error");
+        }
+      }
+    }
+
+    load();   // start loading
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [registryId, giftId, dataVersion]);
+
+  if (status === "loading") {
+    return (
+      <div className="guest-page">
+        <main className="notes">
+          <p role="status">Loading notes…</p>
+        </main>
+      </div>
+    );
   }
 
-  const gift = wishlist ? wishlist.gifts.find((item) => item.id === giftId) : null;
-
-  if (!gift) {
+  if (status === "unavailable") {
     return (
       <div className="guest-page">
         <GuestHeader />
@@ -50,30 +100,36 @@ function GroupGiftNotesPage() {
     );
   }
 
-  const { registry, ownerName } = wishlist;
+  if (status === "error") {
+    return (
+      <div className="guest-page">
+        <main className="notes">
+          <p className="guest-error" role="alert">{errorMessage}</p>
+        </main>
+      </div>
+    );
+  }
+
+  // notes is null when this guest hasn't pledged (the page shows "Pledge first")
+  const { registry, ownerName, gift, notes } = details;
   const groupLink = `/wishlist/${registry.id}/gift/${gift.id}/group`;
   const isFullyFunded = gift.status === GIFT_STATUS.FULLY_FUNDED;
 
-  // The guest's "ticket" for this gift (saved in W17 after pledging)
-  const myContributionId = getMyContributionId(gift.id);
-
-  // Only contributors can read the thread (G7). Without a ticket getGiftNotes throws.
-  let notes;
-  try {
-    notes = getGiftNotes(gift.id, myContributionId);
-  } catch {
-    notes = null;
-  }
-
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    setIsSaving(true);
 
     try {
-      addNote({ giftId: gift.id, contributionId: myContributionId, text });
+      // guestApi.js sends the secret token in the header; the server checks it
+      await addNote(gift.id, text);
       setText("");
       setError("");
-    } catch (err) {
-      setError(err.message);
+      setDataVersion((version) => version + 1);   // reload the thread to show the new note
+    } catch (postError) {
+      // 400 -> the server's message for the text field; anything else -> its message
+      setError(postError.status === 400 ? postError.errors.text : postError.message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -137,11 +193,11 @@ function GroupGiftNotesPage() {
                 )}
               </div>
 
-              <button type="submit" className="guest-btn guest-btn--primary">
+              <button type="submit" className="guest-btn guest-btn--primary" disabled={isSaving}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                 </svg>
-                Post note
+                {isSaving ? "Posting…" : "Post note"}
               </button>
             </form>
           </>
