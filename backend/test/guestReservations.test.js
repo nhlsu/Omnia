@@ -134,3 +134,74 @@ test("a gift in a hidden wishlist can't be reserved", async () => {
   assert.equal(res.status, 404);
   assert.equal(await Reservation.countDocuments(), 0);
 });
+
+// ---------- Lookup and cancel by code (W16, G5) ----------
+
+// Send a code to lookup or cancel. action is "lookup" or "cancel" (the last word of the path)
+function codeRequest(action, registryId, code) {
+  return request(app)
+    .post(`/api/public/registries/${registryId}/reservations/${action}`)
+    .send({ code });
+}
+
+// TEST 8: a code typed in lowercase with spaces still works; the email is not sent back
+test("finds a reservation by its code, even typed in lowercase with spaces", async () => {
+  const gift = await createGift();
+  const { code } = (await reserve(gift._id)).body.data.reservation;   // reserve first, keep the code
+
+  const res = await codeRequest("lookup", gift.registryId, `  ${code.toLowerCase()} `);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.reservation.code, code);
+  assert.equal(res.body.data.giftName, "Coffee mug");
+  assert.equal(res.body.data.wishlistName, "Elham's birthday");
+  assert.equal(JSON.stringify(res.body).includes("sara@test.com"), false);
+});
+
+// TEST 9: a wrong code, or a real code used on ANOTHER wishlist, gives the same 404 (G5)
+test("does not find a wrong code or a code from another wishlist", async () => {
+  const gift = await createGift();
+  const otherGift = await createGift();
+  const { code } = (await reserve(gift._id)).body.data.reservation;
+
+  const wrongCode = await codeRequest("lookup", gift.registryId, "ZZZZZZ");
+  const otherWishlist = await codeRequest("lookup", otherGift.registryId, code);
+
+  for (const res of [wrongCode, otherWishlist]) {
+    assert.equal(res.status, 404);
+    assert.equal(res.body.message, "We couldn't find a reservation with this code.");
+  }
+});
+
+// TEST 10: cancel gives the units back; the same code can't cancel again
+test("cancelling gives the units back, and the same code can't cancel twice", async () => {
+  const gift = await createGift({ quantity: 3 });
+  const { code } = (await reserve(gift._id, { units: 2 })).body.data.reservation;
+
+  const first = await codeRequest("cancel", gift.registryId, code);
+
+  assert.equal(first.status, 200);
+  const saved = await Gift.findById(gift._id);
+  assert.equal(saved.reservedUnits, 0);                 // both units are back
+  assert.equal(await Reservation.countDocuments(), 0);
+
+  const second = await codeRequest("cancel", gift.registryId, code);
+  assert.equal(second.status, 404);
+});
+
+// TEST 11: two cancels at the SAME moment give the units back ONLY ONCE.
+// Another guest already holds 1 unit, so the right answer is 1 (a double give-back would make it 0)
+test("two cancel requests at the same time give the units back only once", async () => {
+  const gift = await createGift({ quantity: 3, reservedUnits: 1 });
+  const { code } = (await reserve(gift._id)).body.data.reservation;   // now reservedUnits = 2
+
+  const [first, second] = await Promise.all([
+    codeRequest("cancel", gift.registryId, code),
+    codeRequest("cancel", gift.registryId, code),
+  ]);
+
+  assert.deepEqual([first.status, second.status].sort(), [200, 404]);
+
+  const saved = await Gift.findById(gift._id);
+  assert.equal(saved.reservedUnits, 1);
+});
