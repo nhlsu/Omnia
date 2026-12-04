@@ -53,3 +53,17 @@ const giftSchema = new mongoose.Schema(
 export const User = mongoose.models.User || mongoose.model("User", userSchema, "users");
 export const Registry = mongoose.models.Registry || mongoose.model("Registry", registrySchema, "registries");
 export const Gift = mongoose.models.Gift || mongoose.model("Gift", giftSchema, "gifts");
+
+
+// TEMPORARY copy of Elham's OccasionType model (collection: occasionTypes)
+const occasionTypeSchema = new mongoose.Schema(
+  {
+    _id: uuid,
+    name: { type: String, required: true },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+export const OccasionType =
+  mongoose.models.OccasionType || mongoose.model("OccasionType", occasionTypeSchema, "occasionTypes");
