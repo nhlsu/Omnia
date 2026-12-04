@@ -72,3 +72,58 @@ test("returns null for a missing user", async () => {
 
   assert.equal(result, null);
 });
+
+
+test("admin status endpoint handles suspension, reactivation, and invalid requests", async () => {
+  await users.insertOne({ id: "u2", role: "owner", status: "active" });
+
+  const app = express();
+  app.use(express.json());
+
+  // Simulate a signed-in admin in this test.
+  app.use((req, res, next) => {
+    req.user = { id: "test-admin", role: "admin", status: "active" };
+    next();
+  });
+
+  app.use("/api/admin", adminRoutes);
+
+  const ownerUrl = "/api/admin/users/u2/status";
+
+  const suspended = await request(app)
+    .patch(ownerUrl)
+    .send({ status: "suspended", reason: "Duplicate account" })
+    .expect(200);
+
+  assert.deepEqual(suspended.body, {
+    success: true,
+    data: {
+      id: "u2",
+      status: "suspended",
+      suspensionReason: "Duplicate account",
+    },
+  });
+
+  const active = await request(app)
+    .patch(ownerUrl)
+    .send({ status: "active" })
+    .expect(200);
+
+  assert.equal(active.body.data.status, "active");
+  assert.equal(active.body.data.suspensionReason, "");
+
+  await request(app)
+    .patch(ownerUrl)
+    .send({ status: "suspended", reason: "  " })
+    .expect(400);
+
+  await request(app)
+    .patch("/api/admin/users/a1/status")
+    .send({ status: "suspended", reason: "Test reason" })
+    .expect(403);
+
+  await request(app)
+    .patch("/api/admin/users/missing-user/status")
+    .send({ status: "active" })
+    .expect(404);
+});
