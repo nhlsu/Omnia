@@ -1,9 +1,10 @@
 import mongoose from "mongoose";
 import { getGiftStatus } from "../utils/giftStatus.js";
 import { halalasToSar, generateReservationCode, createSecretToken, hashToken } from "../utils/guestHelpers.js";
-import { validateReservationInput, validateContributionInput } from "../validators/guestValidators.js";
+import { validateReservationInput, validateContributionInput, validateNoteInput } from "../validators/guestValidators.js";
 import Reservation from "../models/Reservation.js";
 import Contribution from "../models/Contribution.js";
+import Note from "../models/Note.js";
 
 // Registry, Gift, User and OccasionType belong to teammates. We look them up BY NAME when a
 // request comes in, so this works with their real models and with our temporary test models.
@@ -466,4 +467,52 @@ export async function getGiftContributors(req, res) {
       isAnonymous: item.isAnonymous,
     })),
   });
+}
+
+// STEP 20: is this guest a contributor to THIS gift? (G7)
+// The secret token comes in a header. We hash it and look for a pledge on this gift with that hash.
+async function findContributorByToken(req, giftId) {
+  const token = req.get("X-Contributor-Token");
+
+  // a real token is always 64 characters; anything else is not a contributor (no database call)
+  if (typeof token !== "string" || token.length !== 64) {
+    return null;
+  }
+
+  return Contribution.findOne({ giftId, tokenHash: hashToken(token) }).lean();
+}
+
+// Only what W18 shows: author, text, time
+function toPublicNote(note) {
+  return {
+    id: note._id,
+    authorName: note.authorName,
+    text: note.text,
+    createdAt: note.createdAt,
+  };
+}
+
+// STEP 21: GET /api/public/gifts/:giftId/notes (W18, G7). Contributors only, never the owner.
+export async function getGiftNotes(req, res) {
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  if (!(await findOpenRegistry(gift.registryId))) {
+    return wishlistUnavailable(res);
+  }
+
+  // 403 Forbidden: we know who this is, but they didn't pledge to this gift
+  const contributor = await findContributorByToken(req, gift._id);
+
+  if (!contributor) {
+    return res.status(403).json({ success: false, message: "Only contributors to this gift can see notes." });
+  }
+
+  // oldest first, like a chat
+  const notes = await Note.find({ giftId: gift._id }).sort({ createdAt: 1 }).lean();
+
+  res.json({ success: true, data: notes.map(toPublicNote) });
 }
