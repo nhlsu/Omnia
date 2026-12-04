@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAdmin } from "../requireAdmin.js";
 import { listAdminUsers } from "../listAdminUsers.js";
+import { getAdminUserDetails } from "../getAdminUserDetails.js";
 
 const adminRoutes = Router();
 
