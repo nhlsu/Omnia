@@ -116,3 +116,53 @@ test("blocks turning off a group gift with pledges (409)", async () => {
   assert.equal(res.body.success, false);
   assert.ok(res.body.errors.isGroupGift);
 });
+
+test("edits a gift's name and quantity (200)", async () => {
+  const registryId = await createRegistry(OWNER_A);
+  const added = await addGift(OWNER_A, registryId, { name: "Old Name" });
+  const giftId = added.body.data.id;
+
+  const res = await updateGift(OWNER_A, registryId, giftId, { name: "New Name", quantity: 2 });
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.data.name, "New Name");
+  assert.equal(res.body.data.quantity, 2);
+});
+
+test("deletes a gift (200)", async () => {
+  const registryId = await createRegistry(OWNER_A);
+  const added = await addGift(OWNER_A, registryId, { name: "Lamp" });
+  const giftId = added.body.data.id;
+
+  const res = await request(app)
+    .delete(`/api/registries/${registryId}/gifts/${giftId}`)
+    .set("X-Owner-Id", OWNER_A);
+
+  assert.equal(res.status, 200);
+
+  // The registry no longer lists the gift.
+  const registry = await request(app)
+    .get(`/api/registries/${registryId}`)
+    .set("X-Owner-Id", OWNER_A);
+  assert.equal(registry.body.data.gifts.length, 0);
+});
+
+test("hides another owner's gift from edits and deletes (404)", async () => {
+  const registryId = await createRegistry(OWNER_B);
+  const added = await addGift(OWNER_B, registryId, { name: "Watch" });
+  const giftId = added.body.data.id;
+
+  const edit = await updateGift(OWNER_A, registryId, giftId, { name: "Hijacked" });
+  assert.equal(edit.status, 404);
+
+  const del = await request(app)
+    .delete(`/api/registries/${registryId}/gifts/${giftId}`)
+    .set("X-Owner-Id", OWNER_A);
+  assert.equal(del.status, 404);
+
+  // The gift is still there, unchanged.
+  const stored = await Gift.findById(giftId).lean();
+  assert.ok(stored);
+  assert.equal(stored.name, "Watch");
+});
