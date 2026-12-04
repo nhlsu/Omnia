@@ -1,13 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { GIFT_STATUS } from "../../AppContext.jsx";
 import {
   addContribution,
   getGiftContributors,
-  getGuestWishlist,
-  getMyContributionId,
-  rememberMyContribution,
-  GIFT_STATUS,
-} from "../../AppContext.jsx";
+  getGiftDetails,
+  getMyContributorToken,
+} from "../../api/guestApi.js";
 import GuestHeader from "../../components/guest/GuestHeader.jsx";
 import WishlistUnavailable from "../../components/guest/WishlistUnavailable.jsx";
 import StatusBadge from "../../components/guest/StatusBadge.jsx";
@@ -25,16 +24,60 @@ function GroupGiftPage() {
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState("");
 
-  let wishlist = null;
-  try {
-    wishlist = getGuestWishlist(registryId);
-  } catch {
-    wishlist;
+  // true while the pledge is on its way (stops a double click)
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Changing this number asks the server again (after a pledge, to update the bar and the list)
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const [details, setDetails] = useState(null);    // { registry, ownerName, gift, contributors }
+  const [status, setStatus] = useState("loading");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    // two requests AT THE SAME TIME: the gift, and who pledged to it
+    Promise.all([getGiftDetails(giftId), getGiftContributors(giftId)])
+      .then(([giftData, contributors]) => {
+        if (!isCurrent) return;
+
+        // the gift must be in THIS wishlist (the one in the link)
+        if (giftData.registry.id !== registryId) {
+          setStatus("unavailable");
+          return;
+        }
+
+        setDetails({ ...giftData, contributors });
+        setStatus("ready");
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+
+        if (error.status === 404) {
+          setStatus("unavailable");
+        } else {
+          setErrorMessage(error.message);
+          setStatus("error");
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [registryId, giftId, dataVersion]);
+
+  if (status === "loading") {
+    return (
+      <div className="guest-page">
+        <main className="group">
+          <p role="status">Loading group gift…</p>
+        </main>
+      </div>
+    );
   }
 
-  const gift = wishlist ? wishlist.gifts.find((item) => item.id === giftId) : null;
-
-  if (!gift) {
+  if (status === "unavailable") {
     return (
       <div className="guest-page">
         <GuestHeader />
@@ -43,10 +86,21 @@ function GroupGiftPage() {
     );
   }
 
-  const { registry, ownerName } = wishlist;
+  if (status === "error") {
+    return (
+      <div className="guest-page">
+        <main className="group">
+          <p className="guest-error" role="alert">{errorMessage}</p>
+        </main>
+      </div>
+    );
+  }
+
+  const { registry, ownerName, gift, contributors } = details;
   const ownerLabel = ownerName || "the owner";
-  const contributors = getGiftContributors(gift.id);
-  const myContributionId = getMyContributionId(gift.id);
+
+  // Did THIS browser pledge to this gift? It has the secret token -> show the notes link (W18)
+  const hasPledged = Boolean(getMyContributorToken(gift.id));
 
   const isFullyFunded = gift.status === GIFT_STATUS.FULLY_FUNDED;
   const canPledge = !isFullyFunded && gift.price > 0 && gift.reservedUnits === 0;
@@ -54,7 +108,7 @@ function GroupGiftPage() {
   const minimum = Math.min(50, remaining);
   const percent = gift.price > 0 ? Math.min(100, (gift.pledged / gift.price) * 100) : 0;
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const value = Number(amount);
 
@@ -67,21 +121,31 @@ function GroupGiftPage() {
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
-    // STEP 2: save the pledge, then keep its id as this guest's "ticket" for the notes
+    // STEP 2: save the pledge on the server. guestApi.js keeps the secret token for the notes (W18)
+    setIsSaving(true);
+    setSuccess("");
+
     try {
-      const contribution = addContribution({
-        giftId: gift.id,
-        displayName: name,
-        amount: value,
-        isAnonymous,
-      });
-      rememberMyContribution(gift.id, contribution.id);
+      await addContribution(gift.id, { displayName: name, amount: value, isAnonymous });
+
       setName("");
       setAmount("");
       setIsAnonymous(false);
       setSuccess(`Thanks! Your pledge of SAR ${value} was recorded.`);
+      setDataVersion((version) => version + 1);   // reload the progress bar and the contributors
     } catch (error) {
-      setErrors({ form: error.message });
+      if (error.status === 400) {
+        // the server didn't accept the form: show its messages under each field
+        setErrors({ name: error.errors.displayName, amount: error.errors.amount });
+      } else {
+        // e.g. "Someone just pledged. Please try again." or "Maximum is SAR 30."
+        setErrors({ form: error.message });
+
+        // 409 = the gift changed (someone pledged first): reload it so the numbers are right
+        if (error.status === 409) setDataVersion((version) => version + 1);
+      }
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -146,7 +210,7 @@ function GroupGiftPage() {
 
         {success && <p className="group__success" role="status">{success}</p>}
 
-        {myContributionId && (
+        {hasPledged && (
           <Link className="guest-btn guest-btn--outline" to={`/wishlist/${registry.id}/gift/${gift.id}/notes`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -215,8 +279,8 @@ function GroupGiftPage() {
               Hide my name from {ownerLabel}
             </label>
 
-            <button type="submit" className="guest-btn guest-btn--primary">
-              {Number(amount) > 0 ? `Pledge SAR ${amount}` : "Pledge"}
+            <button type="submit" className="guest-btn guest-btn--primary" disabled={isSaving}>
+              {isSaving ? "Saving…" : Number(amount) > 0 ? `Pledge SAR ${amount}` : "Pledge"}
             </button>
           </form>
         )}
