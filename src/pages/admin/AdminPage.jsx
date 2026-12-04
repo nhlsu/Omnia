@@ -374,15 +374,81 @@ function Dashboard({ data, stats, onNav, onSettingsTab }) {
   </>;
 }
 
-function UsersPage({ users, query, onQuery, onSelect }) {
-  return <>
-    <PageHeading eyebrow="ACCOUNT MANAGEMENT" title="Users" description="Search and manage registry owner accounts." />
-    <section className="om-panel">
-      <div className="om-list-toolbar"><label className="om-search"><Search size={17} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search by name or email" aria-label="Search users by name or email" /></label><span className="om-result-count">{users.length} {users.length === 1 ? "result" : "results"}</span></div>
-      {users.length ? <div className="om-user-list">{users.map((user) => <button className="om-user-row" key={user.id} onClick={() => onSelect(user.id)}><span className="om-avatar user-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span className="om-user-main"><b>{user.name}</b><small>{user.email}</small></span><span className="om-user-meta"><b>{user.registries}</b><small>Wishlists</small></span><span className={`om-status ${user.status === "Active" ? "active" : "suspended"}`}>{user.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={<Search size={19} />} title="No users match your search." text="Try a different name or email address." />}
-    </section>
-    <p className="om-page-note">Account details include join date, registry count, gift count and account status.</p>
-  </>;
+function UsersPage({ users, query, onQuery, onSelect, loading, error }) {
+  return (
+    <>
+      <PageHeading
+        eyebrow="ACCOUNT MANAGEMENT"
+        title="Users"
+        description="Search and manage registry owner accounts."
+      />
+
+      <section className="om-panel">
+        <div className="om-list-toolbar">
+          <label className="om-search">
+            <Search size={17} />
+            <input
+              value={query}
+              onChange={(event) => onQuery(event.target.value)}
+              placeholder="Search by name or email"
+              aria-label="Search users by name or email"
+            />
+          </label>
+
+          {!loading && !error && (
+            <span className="om-result-count">
+              {users.length} {users.length === 1 ? "result" : "results"} on this page
+            </span>
+          )}
+        </div>
+
+        {loading && <p role="status">Loading users…</p>}
+
+        {error && <p className="om-form-error" role="alert">{error}</p>}
+
+        {!loading && !error && users.length === 0 && (
+          <EmptyState
+            icon={<Search size={19} />}
+            title={query.trim() ? "No users match your search." : "No users found."}
+            text={query.trim() ? "Try a different name or email address." : ""}
+          />
+        )}
+
+        {!loading && !error && users.length > 0 && (
+          <div className="om-user-list">
+            {users.map((user) => (
+              <button
+                type="button"
+                className="om-user-row"
+                key={user.id}
+                onClick={() => onSelect(user.id)}
+              >
+                <span className="om-avatar user-avatar">
+                  {user.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="om-user-main">
+                  <b>{user.name}</b>
+                  <small>{user.email}</small>
+                </span>
+                <span className="om-user-meta">
+                  <b>{user.registries}</b>
+                  <small>Wishlists</small>
+                </span>
+                <span className={`om-status ${user.status === "Active" ? "active" : "suspended"}`}>
+                  {user.status}
+                </span>
+                <ChevronRight className="om-chevron" size={18} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <p className="om-page-note">
+        Account details include join date, registry count, gift count and account status.
+      </p>
+    </>
+  );
 }
 
 function UserDetails({ user, onBack, onSuspend, onReactivate }) {
