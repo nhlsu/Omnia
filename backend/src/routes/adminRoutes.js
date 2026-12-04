@@ -20,6 +20,11 @@ import { AdminStoreInputError } from "../adminStoreInput.js";
 import { addAdminStore, AdminStoreConflictError } from "../addAdminStore.js";
 import SupportedStore from "../models/SupportedStore.js";
 import { updateAdminStore } from "../updateAdminStore.js";
+import { AdminOccasionTypeInputError } from "../adminOccasionTypeInput.js";
+import {
+  addAdminOccasionType,
+  AdminOccasionTypeConflictError,
+} from "../addAdminOccasionType.js";
 
 
 const adminRoutes = Router();
@@ -224,6 +229,24 @@ adminRoutes.patch("/stores/:id", async (req, res, next) => {
     }
 
     if (error instanceof AdminStoreConflictError) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
+
+    return next(error);
+  }
+});
+
+// Add an occasion type.
+adminRoutes.post("/occasion-types", async (req, res, next) => {
+  try {
+    const occasion = await addAdminOccasionType(req.body);
+    return res.status(201).json({ success: true, data: occasion });
+  } catch (error) {
+    if (error instanceof AdminOccasionTypeInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminOccasionTypeConflictError) {
       return res.status(409).json({ success: false, message: error.message });
     }
 
