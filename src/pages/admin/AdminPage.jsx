@@ -62,6 +62,23 @@ async function fetchAdminUserDetails(userId, signal) {
   return result.data;
 }
 
+async function fetchAdminReports(filter, signal) {
+  const query = new URLSearchParams({ filter });
+
+  const response = await fetch(`/api/admin/reports?${query}`, {
+    credentials: "same-origin",
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load reports.");
+  }
+
+  return result.data;
+}
+
 
 export default function AdminPage() {
 
@@ -89,6 +106,11 @@ export default function AdminPage() {
   error: "",
 });
   const [reportFilter, setReportFilter] = useState("Open");
+  const [reportsResult, setReportsResult] = useState({
+  rows: [],
+  loading: false,
+  error: "",
+  });
   const [selectedReportId, setSelectedReportId] = useState(null);
   const [settingsTab, setSettingsTab] = useState("stores");
   const [modal, setModal] = useState(null);
@@ -153,6 +175,30 @@ useEffect(() => {
   loadUserDetails();
   return () => controller.abort();
 }, [page, selectedUserId]);
+
+useEffect(() => {
+  if (page !== "reports") return;
+
+  const controller = new AbortController();
+  setReportsResult({ rows: [], loading: true, error: "" });
+
+  async function loadReports() {
+    try {
+      const rows = await fetchAdminReports(reportFilter, controller.signal);
+
+      if (!controller.signal.aborted) {
+        setReportsResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setReportsResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadReports();
+  return () => controller.abort();
+}, [page, reportFilter]);
 
   useEffect(() => {
     let active = true;
