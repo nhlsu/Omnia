@@ -82,3 +82,42 @@ test("shows 'not available' for private, draft, hidden, suspended-owner and unkn
     assert.equal(res.body.message, "This wishlist isn't available.");
   }
 });
+
+// ---------- Gift details: GET /api/public/gifts/:giftId (W13, G2) ----------
+
+// TEST 4: a gift from an open wishlist opens with its status and its wishlist's info
+test("opens a gift from an open wishlist", async () => {
+  const registry = await createWishlist();
+  const mug = await Gift.findOne({ registryId: registry._id, name: "Coffee mug" });
+
+  const res = await request(app).get(`/api/public/gifts/${mug._id}`);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.gift.name, "Coffee mug");
+  assert.equal(res.body.data.gift.status, "partlyReserved");
+  assert.equal(res.body.data.gift.availableUnits, 2);   // 3 units, 1 reserved
+  assert.equal(res.body.data.registry.name, "Elham's birthday");
+  assert.equal(res.body.data.ownerName, "Elham");
+});
+
+// TEST 5: having a gift's link is NOT enough if its wishlist is hidden or private (G1)
+test("does not open a gift whose wishlist is hidden or private", async () => {
+  const hidden = await createWishlist({ isHidden: true });
+  const privateList = await createWishlist({ visibility: "private" });
+
+  for (const registry of [hidden, privateList]) {
+    const gift = await Gift.findOne({ registryId: registry._id });
+    const res = await request(app).get(`/api/public/gifts/${gift._id}`);
+
+    assert.equal(res.status, 404);
+    assert.equal(res.body.message, "This wishlist isn't available.");
+  }
+});
+
+// TEST 6: a gift id that doesn't exist
+test("returns 404 for a gift that does not exist", async () => {
+  const res = await request(app).get("/api/public/gifts/no-such-gift");
+
+  assert.equal(res.status, 404);
+  assert.equal(res.body.message, "Gift not found.");
+});
