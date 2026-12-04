@@ -238,3 +238,52 @@ export async function createReservation(req, res) {
     },
   });
 }
+
+// STEP 12: clean a typed code so "  k7q2mz " works the same as "K7Q2MZ" (only real strings)
+function cleanCode(value) {
+  return typeof value === "string" ? value.trim().toUpperCase() : "";
+}
+
+// One answer for every "not found" case, so someone guessing codes learns nothing (G5)
+function reservationNotFound(res) {
+  return res.status(404).json({ success: false, message: "We couldn't find a reservation with this code." });
+}
+
+// STEP 13: POST /api/public/registries/:registryId/reservations/lookup (W16, G5)
+// The code comes in the BODY, so it never appears in URLs or server logs.
+export async function lookupReservation(req, res) {
+  const code = cleanCode(req.body?.code);
+
+  // a code is always exactly 6 characters
+  if (code.length !== 6) {
+    return reservationNotFound(res);
+  }
+
+  // the code must belong to a reservation on THIS wishlist
+  const reservation = await Reservation.findOne({ code, registryId: req.params.registryId }).lean();
+
+  if (!reservation) {
+    return reservationNotFound(res);
+  }
+
+  // the card shows the gift name and the wishlist name (load both at the same time)
+  const [gift, registry] = await Promise.all([
+    model("Gift").findById(reservation.giftId).lean(),
+    model("Registry").findById(reservation.registryId).lean(),
+  ]);
+
+  // no email in the answer: the card doesn't need it
+  res.json({
+    success: true,
+    data: {
+      reservation: {
+        id: reservation._id,
+        code: reservation.code,
+        displayName: reservation.displayName,
+        units: reservation.units,
+      },
+      giftName: gift ? gift.name : "",
+      wishlistName: registry ? registry.name : "",
+    },
+  });
+}
