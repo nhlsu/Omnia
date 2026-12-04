@@ -11,7 +11,7 @@ import {
 import "./AdminPage.css";
 import {
    addOccasionType, addStore, loadAdminData,
-  setRegistryHidden, updateOccasionType,
+  updateOccasionType,
   updateStore,
 } from "./adminStore";
 
@@ -415,11 +415,32 @@ function reactivateUser(userId) {
   notify(decision === "resolved" ? "Report resolved." : "Report dismissed.");
 }
 
-  function restoreRegistry(registryId) {
-    perform(() => {
-      commit(setRegistryHidden(data, registryId, false), "Wishlist restored.");
+  async function restoreRegistry(registryId) {
+  try {
+    const response = await fetch(
+      `/api/admin/registries/${encodeURIComponent(registryId)}/restore`,
+      { method: "PATCH", credentials: "same-origin" }
+    );
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.message || "Could not restore wishlist.");
+    }
+
+    setReportDetailsResult((current) => {
+      if (current.report?.registryId !== registryId) return current;
+
+      return {
+        ...current,
+        report: { ...current.report, isHidden: false },
+      };
     });
+
+    notify("Wishlist restored.");
+  } catch (error) {
+    notify(error.message || "Could not restore wishlist.");
   }
+}
 
   function submitStore(formData) {
       const next = modal.mode === "add"

@@ -15,6 +15,7 @@ import {
   AdminReportConflictError,
   decideAdminReport,
 } from "../decideAdminReport.js";
+import { restoreAdminRegistry } from "../restoreAdminRegistry.js";
 
 
 const adminRoutes = Router();
@@ -136,6 +137,24 @@ adminRoutes.patch("/reports/:id/decision", async (req, res, next) => {
       return res.status(409).json({ success: false, message: error.message });
     }
 
+    return next(error);
+  }
+});
+
+// Restore a hidden wishlist.
+adminRoutes.patch("/registries/:id/restore", async (req, res, next) => {
+  try {
+    const registry = await restoreAdminRegistry(req.params.id);
+
+    if (!registry) {
+      return res.status(404).json({
+        success: false,
+        message: "Wishlist not found",
+      });
+    }
+
+    return res.json({ success: true, data: registry });
+  } catch (error) {
     return next(error);
   }
 });
