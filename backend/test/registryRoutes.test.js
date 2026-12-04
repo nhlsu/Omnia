@@ -102,13 +102,41 @@ test("publishes once an occasion is set (200)", async () => {
 });
 
 test("lists only the owner's own registries", async () => {
-  // TODO: owner A creates 2, owner B creates 1 → GET as A returns 2
+  await createRegistry(OWNER_A, { name: "My Birthday" });
+  await createRegistry(OWNER_A, { name: "My Wedding" });
+  await createRegistry(OWNER_B, { name: "Other Party" });
+
+  const res = await request(app).get("/api/registries").set("X-Owner-Id", OWNER_A);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.length, 2);
+  assert.ok(res.body.data.every((registry) => registry.ownerId === OWNER_A));
 });
 
 test("hides another owner's registry (404)", async () => {
-  // TODO: B creates one; A tries GET and PATCH on it → 404 both times
+  const created = await createRegistry(OWNER_B, { name: "Other Party" });
+  const id = created.body.data.id;
+
+  const getRes = await request(app).get(`/api/registries/${id}`).set("X-Owner-Id", OWNER_A);
+  assert.equal(getRes.status, 404);
+
+  const patchRes = await request(app)
+    .patch(`/api/registries/${id}`)
+    .set("X-Owner-Id", OWNER_A)
+    .send({ name: "Taken Over" });
+  assert.equal(patchRes.status, 404);
+
+  // the 404 must also mean nothing changed: B still sees the original name
+  const ownerRes = await request(app).get(`/api/registries/${id}`).set("X-Owner-Id", OWNER_B);
+  assert.equal(ownerRes.status, 200);
+  assert.equal(ownerRes.body.data.registry.name, "Other Party");
 });
 
 test("does not share a draft (409)", async () => {
-  // TODO: GET /:id/share on a draft → 409
+  const created = await createRegistry(OWNER_A, { name: "My Birthday" });
+  const id = created.body.data.id;
+
+  const res = await request(app).get(`/api/registries/${id}/share`).set("X-Owner-Id", OWNER_A);
+
+  assert.equal(res.status, 409);
 });
