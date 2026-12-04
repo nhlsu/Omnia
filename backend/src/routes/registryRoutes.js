@@ -1,0 +1,218 @@
+// Registry Owner API (FR-O1, FR-O3..O7). Mounted at /api/registries.
+// Every route works only on registries owned by req.user (set by the auth middleware).
+// Another owner's registry answers 404, the same as a missing one, so ids can't be probed.
+
+import { Router } from "express";
+import mongoose from "mongoose";
+import Registry from "../models/Registry.js";
+import Gift from "../models/Gift.js";
+import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js";
+import fakeOwner from "../middleware/fakeOwner.js";
+
+const router = Router();
+router.use(fakeOwner);
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sendOk(res, status, data, message) {
+  return res.status(status).json({ success: true, data, message });
+}
+
+function sendFail(res, status, message, errors) {
+  const body = { success: false, data: null, message };
+  if (errors && Object.keys(errors).length > 0) body.errors = errors;
+  return res.status(status).json(body);
+}
+
+function sendInvalid(res, errors) {
+  return sendFail(res, 400, "Please check the highlighted fields.", errors);
+}
+
+function hasErrors(errors) {
+  return Object.keys(errors).length > 0;
+}
+
+// Finds a registry owned by the logged-in user, or sends 404 and returns null.
+async function findOwnedRegistry(req, res) {
+  const { registryId } = req.params;
+
+  const registry = UUID_PATTERN.test(registryId)
+    ? await Registry.findOne({ _id: registryId, ownerId: req.user.id })
+    : null;
+
+  if (!registry) sendFail(res, 404, "Registry not found.");
+  return registry;
+}
+
+// Finds a gift inside an owned registry, or sends 404 and returns null.
+async function findOwnedGift(req, res) {
+  const registry = await findOwnedRegistry(req, res);
+  if (!registry) return null;
+
+  const { giftId } = req.params;
+
+  const gift = UUID_PATTERN.test(giftId)
+    ? await Gift.findOne({ _id: giftId, registryId: registry._id })
+    : null;
+
+  if (!gift) sendFail(res, 404, "Gift not found.");
+  return gift;
+}
+
+// ----- Registries -----
+
+// [W4] Home: the owner's registries, newest first, with reserved/total units for each card.
+router.get("/", async (req, res) => {
+  const registries = await Registry.find({ ownerId: req.user.id }).sort({ createdAt: -1 });
+
+  const counts = await Gift.aggregate([
+    { $match: { registryId: { $in: registries.map((r) => r._id) } } },
+    {
+      $group: {
+        _id: "$registryId",
+        totalUnits: { $sum: "$quantity" },
+        reservedUnits: { $sum: "$reservedUnits" },
+      },
+    },
+  ]);
+  const countsById = new Map(counts.map((c) => [c._id, c]));
+
+  sendOk(
+    res,
+    200,
+    registries.map((registry) => ({
+      ...registry.toJSON(),
+      totalUnits: countsById.get(registry._id)?.totalUnits ?? 0,
+      reservedUnits: countsById.get(registry._id)?.reservedUnits ?? 0,
+    })),
+    "Registries loaded."
+  );
+});
+
+// [W5] FR-O1: create a registry. Send status "draft" to save before the occasion is picked.
+router.post("/", async (req, res) => {
+  const isDraft = req.body?.status !== "published";
+  const { value, errors } = validateRegistryInput(req.body, { isDraft });
+  if (hasErrors(errors)) return sendInvalid(res, errors);
+
+  // TODO: check occasionTypeId points to an ACTIVE occasion type once the OccasionType model exists.
+
+  const registry = await Registry.create({ ...value, ownerId: req.user.id });
+  sendOk(res, 201, registry, "Registry created.");
+});
+
+// [W8] Owner view: the registry with its gifts (owners also see drafts, private and hidden ones).
+router.get("/:registryId", async (req, res) => {
+  const registry = await findOwnedRegistry(req, res);
+  if (!registry) return;
+
+  const gifts = await Gift.find({ registryId: registry._id }).sort({ createdAt: 1 });
+  sendOk(res, 200, { registry, gifts }, "Registry loaded.");
+});
+
+// [W5][W10] FR-O1 / FR-O7: edit details, change visibility, or publish a draft.
+router.patch("/:registryId", async (req, res) => {
+  const registry = await findOwnedRegistry(req, res);
+  if (!registry) return;
+
+  const nextStatus = req.body?.status ?? registry.status;
+  const { value, errors } = validateRegistryInput(req.body, {
+    isUpdate: true,
+    isDraft: nextStatus !== "published",
+  });
+
+  // The validator can't see the stored registry: publishing needs an occasion,
+  // whether it was sent now or saved earlier.
+  const occasionTypeId = "occasionTypeId" in value ? value.occasionTypeId : registry.occasionTypeId;
+  if ((value.status ?? registry.status) === "published" && !occasionTypeId && !errors.occasionTypeId) {
+    errors.occasionTypeId = "Pick an occasion type before publishing.";
+  }
+
+  if (hasErrors(errors)) return sendInvalid(res, errors);
+
+  // TODO: check occasionTypeId is ACTIVE once the OccasionType model exists.
+
+  registry.set(value);
+  await registry.save();
+  sendOk(res, 200, registry, "Registry updated.");
+});
+
+// [W11] FR-O6: the share link uses the registry id. Only published registries can be shared.
+router.get("/:registryId/share", async (req, res) => {
+  const registry = await findOwnedRegistry(req, res);
+  if (!registry) return;
+
+  if (registry.status !== "published") {
+    return sendFail(res, 409, "Publish your wishlist before sharing it.");
+  }
+
+  const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
+  sendOk(res, 200, { link: `${clientOrigin}/wishlist/${registry._id}` }, "Share link ready.");
+});
+
+// ----- Gifts -----
+
+// [W6][W7][W7b] FR-O3: add a gift (from a fetched link or by hand).
+router.post("/:registryId/gifts", async (req, res) => {
+  const registry = await findOwnedRegistry(req, res);
+  if (!registry) return;
+
+  const { value, errors } = validateGiftInput(req.body);
+  if (hasErrors(errors)) return sendInvalid(res, errors);
+
+  const gift = await Gift.create({ ...value, registryId: registry._id });
+  sendOk(res, 201, gift, "Gift added.");
+});
+
+// [W9] FR-O4 / FR-O5: edit a gift. Reservation counters are never changed here.
+router.patch("/:registryId/gifts/:giftId", async (req, res) => {
+  const gift = await findOwnedGift(req, res);
+  if (!gift) return;
+
+  const { value, errors } = validateGiftInput(req.body, { isUpdate: true });
+
+  // Checks against the stored gift, which the validator can't see.
+  const priceHalalas = "priceHalalas" in value ? value.priceHalalas : gift.priceHalalas;
+  const isGroupGift = "isGroupGift" in value ? value.isGroupGift : gift.isGroupGift;
+  const quantity = value.quantity ?? gift.quantity;
+
+  if (isGroupGift && priceHalalas === null && !errors.price) {
+    errors.price = "Group gifts need a price.";
+  }
+  if (quantity < gift.reservedUnits && !errors.quantity) {
+    errors.quantity = `Quantity can't be lower than the ${gift.reservedUnits} already reserved.`;
+  }
+  if (isGroupGift && priceHalalas !== null && priceHalalas < gift.pledgedHalalas && !errors.price) {
+    errors.price = "Price can't be lower than what guests have already pledged.";
+  }
+  if (gift.isGroupGift && isGroupGift === false && gift.pledgedHalalas > 0 && !errors.isGroupGift) {
+    errors.isGroupGift = "Guests have already pledged to this group gift.";
+  }
+
+  if (hasErrors(errors)) return sendInvalid(res, errors);
+
+  gift.set(value);
+  await gift.save();
+  sendOk(res, 200, gift, "Gift updated.");
+});
+
+// [W9b] FR-O4: remove a gift.
+router.delete("/:registryId/gifts/:giftId", async (req, res) => {
+  const gift = await findOwnedGift(req, res);
+  if (!gift) return;
+
+  await gift.deleteOne();
+  sendOk(res, 200, null, "Gift removed.");
+});
+
+// Schema validation that slipped past the validators answers 400, not 500.
+router.use((error, req, res, next) => {
+  if (!(error instanceof mongoose.Error.ValidationError)) return next(error);
+
+  const errors = Object.fromEntries(
+    Object.entries(error.errors).map(([field, err]) => [field, err.message])
+  );
+  sendInvalid(res, errors);
+});
+
+export default router;
