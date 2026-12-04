@@ -1,10 +1,27 @@
+
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
+import cookieParser from "cookie-parser";
+import authRoutes from "./routes/authRoutes.js";
 
 // Create and configure the Express application
 export function createApp() {
   const app = express();
+
+  // Configure trusted proxies
+  const trustProxyHops = Number(
+    process.env.TRUST_PROXY_HOPS ?? "0"
+  );
+
+  if (
+    !Number.isSafeInteger(trustProxyHops) ||
+    trustProxyHops < 0
+  ) {
+    throw new Error("Invalid TRUST_PROXY_HOPS configuration.");
+  }
+
+  app.set("trust proxy", trustProxyHops);
 
   // Allow requests from the React frontend
   app.use(cors({
@@ -14,6 +31,9 @@ export function createApp() {
 
   // Parse incoming JSON requests
   app.use(express.json({ limit: "100kb" }));
+
+  // Parse incoming authentication cookies
+  app.use(cookieParser());
 
   // Health check endpoint
   app.get("/api/health", (req, res) => {
@@ -25,8 +45,10 @@ export function createApp() {
     });
   });
 
-  // Future API routes will be registered here
+  // Authentication API routes
+  app.use("/api/auth", authRoutes);
 
+  // Future API routes will be registered here
 
   // Handle unknown routes
   app.use((req, res) => {
