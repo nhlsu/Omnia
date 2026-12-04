@@ -46,4 +46,30 @@ adminRoutes.get("/users/:id", async (req, res) => {
   return res.json({ success: true, data: user });
 });
 
+// Suspend or reactivate a user account.
+adminRoutes.patch("/users/:id/status", async (req, res, next) => {
+  try {
+    const user = await updateAdminUserStatus(req.params.id, req.body);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.json({ success: true, data: user });
+  } catch (error) {
+    if (error instanceof AdminUserStatusInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminSuspensionError) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
+
+    return next(error);
+  }
+});
+
 export default adminRoutes;
