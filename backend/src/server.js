@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import dns from "node:dns";
+import registryRoutes from "./routes/registryRoutes.js";
 
 dotenv.config({
   path: new URL("../.env", import.meta.url),
@@ -31,6 +32,9 @@ app.get("/api/health", (req, res) => {
     database: connected ? "connected" : "disconnected",
   });
 });
+
+// Registry Owner API (fakeOwner is applied inside registryRoutes until real login is merged).
+app.use("/api/registries", registryRoutes);
 
 // Unknown routes.
 app.use((req, res) => {
