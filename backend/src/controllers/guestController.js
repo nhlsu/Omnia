@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { getGiftStatus } from "../utils/giftStatus.js";
-import { halalasToSar } from "../utils/guestHelpers.js";
+import { halalasToSar, generateReservationCode } from "../utils/guestHelpers.js";
+import { validateReservationInput } from "../validators/guestValidators.js";
+import Reservation from "../models/Reservation.js";
 
 // Registry, Gift, User and OccasionType belong to teammates. We look them up BY NAME when a
 // request comes in, so this works with their real models and with our temporary test models.
@@ -139,4 +141,38 @@ async function releaseGiftUnits(giftId, units) {
     { _id: giftId, reservedUnits: { $gte: units } },
     { $inc: { reservedUnits: -units } }
   );
+}
+
+// STEP 9: save the reservation with a new code. The "unique" index on code protects us:
+// if a code is already taken (error 11000), make a new one and try again (max 5 tries).
+async function saveReservationWithCode(details) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      return await Reservation.create({ ...details, code: generateReservationCode() });
+    } catch (error) {
+      // keyPattern tells us WHICH unique field was repeated
+      const codeTaken = error.code === 11000 && error.keyPattern?.code;
+
+      if (!codeTaken) {
+        throw error;   // any other problem is a real error
+      }
+    }
+  }
+
+  throw new Error("Could not create a unique reservation code.");
+}
+
+// STEP 10: claimGiftUnits returned null. Read the gift again to explain why (Phase 4 messages)
+async function reservationConflictMessage(giftId) {
+  const latest = await model("Gift").findById(giftId).lean();
+
+  if (latest.pledgedHalalas > 0) {
+    return "This gift is a group gift. Join the group gift instead.";
+  }
+
+  const { availableUnits } = getGiftStatus(latest);
+
+  return availableUnits > 0
+    ? `Only ${availableUnits} left to reserve.`
+    : "Someone just reserved this gift.";
 }
