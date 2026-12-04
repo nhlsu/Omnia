@@ -395,6 +395,34 @@ function reactivateUser(userId) {
   />
 )}
 
+{page === "users" &&
+  selectedUserId === null &&
+  !usersResult.loading &&
+  !usersResult.error &&
+  (usersPage > 1 || listUsers.length === 20) && (
+    <nav className="om-list-toolbar" aria-label="User list pages">
+      <button
+        type="button"
+        className="om-button secondary"
+        disabled={usersPage === 1}
+        onClick={() => setUsersPage((current) => current - 1)}
+      >
+        Previous
+      </button>
+
+      <span>Page {usersPage}</span>
+
+      <button
+        type="button"
+        className="om-button secondary"
+        disabled={listUsers.length < 20}
+        onClick={() => setUsersPage((current) => current + 1)}
+      >
+        Next
+      </button>
+    </nav>
+  )}
+
 {page === "users" && selectedUserId !== null && (
   selectedUser ? (
     <UserDetails
