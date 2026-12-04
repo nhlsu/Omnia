@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
 import { getGiftStatus } from "../utils/giftStatus.js";
 import { halalasToSar, generateReservationCode, createSecretToken, hashToken } from "../utils/guestHelpers.js";
-import { validateReservationInput, validateContributionInput, validateNoteInput } from "../validators/guestValidators.js";
+import { validateReservationInput, validateContributionInput, validateNoteInput, validateReportInput } from "../validators/guestValidators.js";
 import Reservation from "../models/Reservation.js";
 import Contribution from "../models/Contribution.js";
 import Note from "../models/Note.js";
+import Report from "../models/Report.js";
 
 // Registry, Gift, User and OccasionType belong to teammates. We look them up BY NAME when a
 // request comes in, so this works with their real models and with our temporary test models.
@@ -555,4 +556,53 @@ export async function addNote(req, res) {
   });
 
   res.status(201).json({ success: true, message: "Note posted.", data: toPublicNote(note) });
+}
+
+// STEP 23: POST /api/public/registries/:registryId/reports (W19). Saved as "open" for the admin (FR-D4).
+export async function createReport(req, res) {
+
+  // 1. a reason from the list, details at most 300 characters
+  const { errors, data } = validateReportInput(req.body);
+
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ success: false, message: "Please check the form.", errors });
+  }
+
+  // 2. the wishlist is open to guests
+  const found = await findOpenRegistry(req.params.registryId);
+
+  if (!found) {
+    return wishlistUnavailable(res);
+  }
+
+  const { registry } = found;
+
+  // 3. only PUBLIC wishlists can be reported (hidden buttons don't protect APIs)
+  if (registry.visibility !== "public") {
+    return res.status(403).json({ success: false, message: "Only public wishlists can be reported." });
+  }
+
+  // 4. a reported gift must belong to THIS wishlist
+  if (data.giftId) {
+    const gift = await model("Gift").findOne({ _id: data.giftId, registryId: registry._id }).lean();
+
+    if (!gift) {
+      return res.status(404).json({ success: false, message: "Gift not found in this wishlist." });
+    }
+  }
+
+  // 5. save it. status starts as "open" (the model's default)
+  const report = await Report.create({
+    registryId: registry._id,
+    giftId: data.giftId,
+    type: data.giftId ? "gift" : "registry",
+    reason: data.reason,
+    details: data.details,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "Thanks, our team will review this.",
+    data: { id: report._id },
+  });
 }

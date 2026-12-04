@@ -10,6 +10,7 @@ import {
   getGiftContributors,
   getGiftNotes,
   addNote,
+  createReport,
 } from "../controllers/guestController.js";
 
 // All guest routes. They are mounted under /api/public, so this one is
@@ -30,5 +31,6 @@ router.get("/gifts/:giftId/contributions", getGiftContributors);
 // G7: group gift notes, contributors only (the token is checked in the controller)
 router.get("/gifts/:giftId/notes", getGiftNotes);
 router.post("/gifts/:giftId/notes", guestWriteLimiter, addNote);
+router.post("/registries/:registryId/reports", guestWriteLimiter, createReport);
 
 export default router;
