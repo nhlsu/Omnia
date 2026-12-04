@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import dns from "node:dns";
+import guestRoutes from "./routes/guestRoutes.js";
 
 dotenv.config({
   path: new URL("../.env", import.meta.url),
@@ -31,6 +32,9 @@ app.get("/api/health", (req, res) => {
     database: connected ? "connected" : "disconnected",
   });
 });
+
+// Guest routes (no login): /api/public/...
+app.use("/api/public", guestRoutes);
 
 // Unknown routes.
 app.use((req, res) => {
