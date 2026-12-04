@@ -6,6 +6,9 @@ import {
   AdminSuspensionError,
   updateAdminUserStatus,
 } from "../../src/updateAdminUserStatus.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 
 let mongo;
 let users;
