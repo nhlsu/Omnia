@@ -176,3 +176,65 @@ async function reservationConflictMessage(giftId) {
     ? `Only ${availableUnits} left to reserve.`
     : "Someone just reserved this gift.";
 }
+
+// STEP 11: POST /api/public/gifts/:giftId/reservations (W14, G4)
+export async function createReservation(req, res) {
+
+  // 1. check the form. 400 + one message per field (shown under each input)
+  const { errors, data } = validateReservationInput(req.body);
+
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ success: false, message: "Please check the form.", errors });
+  }
+
+  // 2. the gift exists
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  // 3. its wishlist is open to guests
+  if (!(await findOpenRegistry(gift.registryId))) {
+    return wishlistUnavailable(res);
+  }
+
+  // 4. take the units ATOMICALLY. null -> someone else got them first (409 Conflict)
+  const updatedGift = await claimGiftUnits(gift._id, data.units);
+
+  if (!updatedGift) {
+    const message = await reservationConflictMessage(gift._id);
+    return res.status(409).json({ success: false, message });
+  }
+
+  // 5. save the reservation. If saving fails, give the units back so they aren't lost
+  let reservation;
+
+  try {
+    reservation = await saveReservationWithCode({
+      giftId: gift._id,
+      registryId: gift.registryId,
+      ...data,
+    });
+  } catch (error) {
+    await releaseGiftUnits(gift._id, data.units);
+    throw error;
+  }
+
+  // TODO (with Raghad's email service): email the code and a cancel link to the guest (G4)
+
+  // 6. 201 Created. W15 shows the code; the guest's own email is fine to send back to them
+  res.status(201).json({
+    success: true,
+    message: "Gift reserved.",
+    data: {
+      reservation: {
+        id: reservation._id,
+        code: reservation.code,
+        email: reservation.email,
+        units: reservation.units,
+      },
+      gift: toPublicGift(updatedGift),
+    },
+  });
+}
