@@ -11,7 +11,7 @@ const userSchema = new mongoose.Schema(
   {
     _id: uuid,
     name: { type: String, required: true },
-    email: { type: String, required: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     role: { type: String, enum: ["owner", "admin"], default: "owner" },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
   },
