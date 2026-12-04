@@ -1,20 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { cancelReservation, findReservationByCode, getGuestWishlist } from "../../AppContext.jsx";
+import { cancelReservation, findReservationByCode } from "../../api/guestApi.js";
 import StatusBadge from "../../components/guest/StatusBadge.jsx";
 import "./guest.css";
 import "./ManageReservationPage.css";
-
-// Looks up the reservation once the full code is typed. Returns what the page should show.
-function lookUp(code, registryId) {
-  if (code.length < 6) return { reservation: null, error: "" };
-
-  try {
-    return { reservation: findReservationByCode(code, registryId), error: "" };
-  } catch (error) {
-    return { reservation: null, error: error.message };
-  }
-}
 
 // W16 – Manage / cancel reservation (G5).
 // The email's cancel link opens /wishlist/:registryId/manage?code=K7Q2MX, so the code is pre-filled.
@@ -31,29 +20,60 @@ function ManageReservationPage() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const { reservation, error } = lookUp(code, registryId);
+  // The last lookup result, WITH the code it belongs to: { code, data, error }
+  const [result, setResult] = useState(null);
 
-  // Names for the card: "Scented candle" and "Reserved by Shahad · Birthday wishes"
-  let giftName = "";
-  let wishlistName = "";
-  if (reservation) {
-    try {
-      const wishlist = getGuestWishlist(registryId);
-      wishlistName = wishlist.registry.name;
-      giftName = wishlist.gifts.find((gift) => gift.id === reservation.giftId)?.name || "";
-    } catch {
-      // The wishlist can't be shown any more; keep the names empty
-    }
-  }
+  // true while the cancel request is on its way (stops a double click)
+  const [isCancelling, setIsCancelling] = useState(false);
 
-  function handleCancel() {
+  // Ask the server once the full code is typed (6 characters)
+  useEffect(() => {
+    if (code.length < 6) return;
+
+    let isCurrent = true;
+
+    findReservationByCode(registryId, code)
+      .then((data) => {
+        if (isCurrent) setResult({ code, data, error: "" });
+      })
+      .catch((error) => {
+        if (isCurrent) setResult({ code, data: null, error: error.message });
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [code, registryId]);
+
+  // Only show a result if it belongs to the code that is in the box RIGHT NOW
+  const isForThisCode = code.length === 6 && result?.code === code;
+  const found = isForThisCode ? result.data : null;
+  const error = isForThisCode ? result.error : "";
+
+  // Same names the page used before, so the JSX below doesn't change
+  const reservation = found ? found.reservation : null;
+  const giftName = found ? found.giftName : "";
+  const wishlistName = found ? found.wishlistName : "";
+
+  async function handleCancel() {
     // G5: ask before removing the reservation
     const isSure = window.confirm("Cancel this reservation? Other guests will be able to reserve the gift again.");
     if (!isSure) return;
 
-    cancelReservation(reservation.id);
-    setCode("");
-    setToast("Reservation cancelled");
+    setIsCancelling(true);
+
+    try {
+      // the code is the proof the reservation is yours
+      await cancelReservation(registryId, code);
+      setCode("");
+      setResult(null);
+      setToast("Reservation cancelled");
+    } catch (cancelError) {
+      // e.g. already cancelled from the email link -> show it under the code box
+      setResult({ code, data: null, error: cancelError.message });
+    } finally {
+      setIsCancelling(false);
+    }
   }
 
   return (
@@ -105,8 +125,13 @@ function ManageReservationPage() {
               <StatusBadge status="reserved" />
             </div>
 
-            <button type="button" className="guest-btn guest-btn--danger" onClick={handleCancel}>
-              Cancel reservation
+            <button
+              type="button"
+              className="guest-btn guest-btn--danger"
+              onClick={handleCancel}
+              disabled={isCancelling}
+            >
+              {isCancelling ? "Cancelling…" : "Cancel reservation"}
             </button>
           </>
         )}
