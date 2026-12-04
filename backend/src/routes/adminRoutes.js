@@ -3,6 +3,12 @@ import { requireAdmin } from "../requireAdmin.js";
 import { AdminUserQueryError } from "../adminUserListQuery.js";
 import { listAdminUsers } from "../listAdminUsers.js";
 import { getAdminUserDetails } from "../getAdminUserDetails.js";
+import { AdminUserStatusInputError } from "../adminUserStatusInput.js";
+import {
+  AdminSuspensionError,
+  updateAdminUserStatus,
+} from "../updateAdminUserStatus.js";
+
 
 const adminRoutes = Router();
 
