@@ -1,10 +1,10 @@
 // Server-side validation for the Registry Owner section (FR-O1..O5).
 // Each validator returns { value, errors }: value holds only allowed fields, errors is {} when valid.
 
-import mongoose from "mongoose";
 import { VISIBILITY, REGISTRY_STATUS } from "../models/Registry.js";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTES_MAX_LENGTH = 500;
 const APP_TIME_ZONE = "Asia/Riyadh";
 
@@ -83,7 +83,7 @@ export function validateRegistryInput(body = {}, { isDraft = false, isUpdate = f
     if (id === undefined || id === null || id === "") {
       if (!isDraft) errors.occasionTypeId = "Occasion type is required.";
       else if (isSent(body, "occasionTypeId")) value.occasionTypeId = null;
-    } else if (!mongoose.isValidObjectId(id)) {
+    } else if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
       errors.occasionTypeId = "Invalid occasion type.";
     } else {
       value.occasionTypeId = id;
@@ -138,17 +138,18 @@ export function validateGiftInput(body = {}, { isUpdate = false } = {}) {
   if (isSent(body, "price")) {
     const raw = body.price;
     if (raw === null || raw === "") {
-      value.price = null;
+      value.priceHalalas = null;
     } else {
       const price = typeof raw === "string" ? Number(raw.trim()) : raw;
       if (typeof price !== "number" || !Number.isFinite(price) || price <= 0 || !hasTwoDecimalsMax(price)) {
         errors.price = "Price must be a positive amount with at most 2 decimals.";
       } else {
-        value.price = price;
+        // Rounding clears float noise, e.g. 19.99 * 100 = 1998.9999999999998.
+        value.priceHalalas = Math.round(price * 100);
       }
     }
   } else if (!isUpdate) {
-    value.price = null;
+    value.priceHalalas = null;
   }
 
   if (isSent(body, "quantity")) {
@@ -182,9 +183,9 @@ export function validateGiftInput(body = {}, { isUpdate = false } = {}) {
   }
 
   // This only sees fields in the request. On update the controller must also check the stored gift:
-  // - isGroupGift: true sent without price → the stored price must not be null.
+  // - isGroupGift: true sent without price → the stored priceHalalas must not be null.
   // - price: null sent without isGroupGift → the stored isGroupGift must not be true.
-  if (value.isGroupGift === true && value.price === null && !errors.price) {
+  if (value.isGroupGift === true && value.priceHalalas === null && !errors.price) {
     errors.price = "Group gifts need a price.";
   }
 
