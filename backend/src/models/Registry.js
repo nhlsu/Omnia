@@ -5,15 +5,22 @@
 // FR-O1 create, FR-O6 share, FR-O7 visibility, FR-D5 hide/restore.
 
 import mongoose from "mongoose";
+import { randomUUID } from "crypto";
 
 export const VISIBILITY = ["public", "linkOnly", "private"];
 export const REGISTRY_STATUS = ["draft", "published"];
 
 const registrySchema = new mongoose.Schema(
   {
+    // String UUID ids (team agreement), not Mongo ObjectIds.
+    _id: {
+      type: String,
+      default: () => randomUUID(),
+    },
+
     // Who owns it. Always taken from the logged-in user, NEVER from req.body.
     ownerId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: "User",
       required: true,
       index: true,
@@ -30,7 +37,7 @@ const registrySchema = new mongoose.Schema(
 
     // FR-O1: must point to an ACTIVE occasion type (checked in the validator, not here)
     occasionTypeId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: "OccasionType",
       // Not required: a draft can be saved before the occasion is picked
       // (saveRegistryDraft). The validator requires it when publishing.
@@ -67,7 +74,8 @@ const registrySchema = new mongoose.Schema(
     },
 
     // FR-O6: the unique part of the share link, e.g. "elham-birthday" or "elham-birthday-4f2a"
-    // Shahad's guest routes look registries up by this: GET /api/wishlists/:shareToken
+    // TODO (settle with Shahad): her guest routes currently open wishlists by registryId.
+    // FR-O6 wants a readable link (omnia.app/w/elham-birthday), so guest lookup should use this.
     shareToken: {
       type: String,
       required: true,
@@ -87,11 +95,8 @@ const registrySchema = new mongoose.Schema(
 // Team agreement: API responses expose `id` (string), not `_id`, and no `__v`.
 registrySchema.set("toJSON", {
   transform(doc, ret) {
-    ret.id = ret._id.toString();
-
-    if (ret.ownerId) ret.ownerId = ret.ownerId.toString();
-    if (ret.occasionTypeId) ret.occasionTypeId = ret.occasionTypeId.toString();
-
+    // All ids are already strings, so no .toString() needed.
+    ret.id = ret._id;
     delete ret._id;
     delete ret.__v;
     return ret;
