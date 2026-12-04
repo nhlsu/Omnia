@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReserveSheet from "../../components/guest/ReserveSheet.jsx";
 import ReportModal from "../../components/guest/ReportModal.jsx";
 import { Link, useParams } from "react-router-dom";
-import { getGuestWishlist, GIFT_STATUS, VISIBILITY } from "../../AppContext.jsx";
+import { GIFT_STATUS, VISIBILITY } from "../../AppContext.jsx";
+import { getGiftDetails } from "../../api/guestApi.js";
 import GuestHeader from "../../components/guest/GuestHeader.jsx";
 import WishlistUnavailable from "../../components/guest/WishlistUnavailable.jsx";
 import StatusBadge from "../../components/guest/StatusBadge.jsx";
@@ -16,22 +17,60 @@ function GiftDetailsPage() {
 // Is the reserve sheet (W14) open?
   const [isReserveOpen, setIsReserveOpen] = useState(false);
 
-  // Changing this number makes the page read the gift again (after a conflict)
-  const [, setDataVersion] = useState(0);
+  // Changing this number asks the server for the gift again (after a conflict in W14)
+  const [dataVersion, setDataVersion] = useState(0);
   const [isReportOpen, setIsReportOpen] = useState(false);
 
 
-  let wishlist;
-  try {
-    wishlist = getGuestWishlist(registryId);
-  } catch {
-    wishlist = null;
+  const [details, setDetails] = useState(null);
+  const [status, setStatus] = useState("loading");   // "loading" | "ready" | "unavailable" | "error"
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // Ask the server for the gift. Runs again if the link changes OR dataVersion changes
+  useEffect(() => {
+    let isCurrent = true;
+
+    getGiftDetails(giftId)
+      .then((data) => {
+        if (!isCurrent) return;
+
+        // the gift must be in THIS wishlist (the one in the link)
+        if (data.registry.id !== registryId) {
+          setStatus("unavailable");
+          return;
+        }
+
+        setDetails(data);
+        setStatus("ready");
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+
+        if (error.status === 404) {
+          setStatus("unavailable");
+        } else {
+          setErrorMessage(error.message);
+          setStatus("error");
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [registryId, giftId, dataVersion]);
+
+  if (status === "loading") {
+    return (
+      <div className="guest-page">
+        <GuestHeader />
+        <main className="gift-details">
+          <p role="status">Loading gift…</p>
+        </main>
+      </div>
+    );
   }
 
-  // The gift must be in THIS wishlist
-  const gift = wishlist ? wishlist.gifts.find((item) => item.id === giftId) : null;
-
-  if (!gift) {
+  if (status === "unavailable") {
     return (
       <div className="guest-page">
         <GuestHeader />
@@ -40,7 +79,18 @@ function GiftDetailsPage() {
     );
   }
 
-  const { registry, ownerName } = wishlist;
+  if (status === "error") {
+    return (
+      <div className="guest-page">
+        <GuestHeader />
+        <main className="gift-details">
+          <p className="guest-error" role="alert">{errorMessage}</p>
+        </main>
+      </div>
+    );
+  }
+
+  const { registry, ownerName, gift } = details;
   const availableUnits = gift.quantity - gift.reservedUnits;
   const hasPrice = gift.price > 0;
   const isGroupGift =
