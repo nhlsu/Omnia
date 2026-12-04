@@ -1,3 +1,4 @@
+import { sarToHalalas } from "../utils/guestHelpers.js";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REPORT_REASONS = ["inappropriate", "spam", "other"];
 const NAME_MAX_LENGTH = 60;
@@ -60,4 +61,46 @@ export function validateReportInput(body) {
   }
 
   return { errors, data: { reason, details, giftId } };
+}
+
+// Check the pledge form (G6, G8). The SAR 50 minimum and the remaining amount
+// need the database, so the controller checks them, not this validator.
+export function validateContributionInput(body) {
+  const errors = {};
+
+  // STEP 1: clean the fields. The amount becomes halalas (null if not valid)
+  const displayName = cleanText(body?.displayName);
+  const amountHalalas = sarToHalalas(body?.amount);
+
+  // STEP 2: name is required, at most 60 characters (same rule as reservations)
+  if (!displayName) {
+    errors.displayName = "Please enter your name.";
+  } else if (displayName.length > NAME_MAX_LENGTH) {
+    errors.displayName = "Name must be 60 characters or fewer.";
+  }
+
+  // STEP 3: sarToHalalas returns null when the amount is not valid
+  if (amountHalalas === null) {
+    errors.amount = "Please enter a valid amount.";
+  }
+
+  return {
+    errors,
+    data: { displayName, amountHalalas, isAnonymous: body?.isAnonymous === true },
+  };
+}
+
+// Check a group gift note (G7). The contributor token is checked in the controller.
+export function validateNoteInput(body) {
+  const errors = {};
+  const text = cleanText(body?.text);
+
+  // STEP 1: the note can't be empty, and is at most 300 characters
+  if (!text) {
+    errors.text = "Please write a note.";
+  } else if (text.length > 300) {
+    errors.text = "Notes must be 300 characters or fewer.";
+  }
+
+  return { errors, data: { text } };
 }
