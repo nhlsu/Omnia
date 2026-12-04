@@ -310,3 +310,60 @@ export async function cancelReservation(req, res) {
 
   res.json({ success: true, message: "Reservation cancelled.", data: { id: deleted._id } });
 }
+
+// SAR 50 in halalas (G6)
+const MIN_PLEDGE_HALALAS = 5000;
+
+// STEP 15: Phase 4 pledge rules, in halalas. Returns the error message, or null if the pledge is OK.
+// Used BEFORE saving, and again AFTER a failed atomic update to explain why.
+function pledgeProblem(gift, amountHalalas) {
+  if (!gift.isGroupGift || !gift.priceHalalas) {
+    return "This gift isn't open for group gifting.";
+  }
+
+  // a gift is EITHER reserved OR a group gift, never both
+  if (gift.reservedUnits > 0) {
+    return "This gift is already reserved.";
+  }
+
+  const remaining = gift.priceHalalas - (gift.pledgedHalalas || 0);
+
+  if (remaining <= 0) {
+    return "This gift is fully funded. Pledges are closed.";
+  }
+
+  // SAR 50 minimum, unless less than SAR 50 is left (then the rest is allowed)
+  const minimum = Math.min(MIN_PLEDGE_HALALAS, remaining);
+
+  if (amountHalalas < minimum) {
+    return `Minimum contribution is SAR ${halalasToSar(minimum)}.`;
+  }
+
+  if (amountHalalas > remaining) {
+    return `Maximum is SAR ${halalasToSar(remaining)}.`;
+  }
+
+  return null;
+}
+
+// STEP 16: add the amount ATOMICALLY (NFR4): pledged + amount must stay <= price,
+// and the gift must have no reservations. Returns the updated gift, or null.
+async function claimPledge(giftId, amountHalalas) {
+  return model("Gift").findOneAndUpdate(
+    {
+      _id: giftId,
+      reservedUnits: 0,
+      $expr: { $lte: [{ $add: ["$pledgedHalalas", amountHalalas] }, "$priceHalalas"] },
+    },
+    { $inc: { pledgedHalalas: amountHalalas } },
+    { returnDocument: "after" }
+  ).lean();
+}
+
+// STEP 17: give the amount back if saving the pledge fails. Never below 0.
+async function releasePledge(giftId, amountHalalas) {
+  await model("Gift").updateOne(
+    { _id: giftId, pledgedHalalas: { $gte: amountHalalas } },
+    { $inc: { pledgedHalalas: -amountHalalas } }
+  );
+}
