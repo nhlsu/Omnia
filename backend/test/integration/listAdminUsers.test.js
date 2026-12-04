@@ -34,6 +34,32 @@ test("admin search returns matching users with their own wishlist counts", async
 
     const [maha] = await listAdminUsers({ search: "maha@example.com" });
     assert.equal(maha.registries, 0);
+    const app = express();
+
+// Simulate a signed-in admin only in this test.
+app.use((req, res, next) => {
+  req.user = { id: "test-admin", role: "admin", status: "active" };
+  next();
+});
+app.use("/api/admin", adminRoutes);
+
+const response = await request(app)
+  .get("/api/admin/users")
+  .query({ search: "SARA" })
+  .expect(200);
+
+assert.deepEqual(response.body, {
+  success: true,
+  data: [
+    {
+      id: "u1",
+      name: "Sara",
+      email: "sara@example.com",
+      status: "active",
+      registries: 2,
+    },
+  ],
+});
   } finally {
     try {
       await mongoose.disconnect();
