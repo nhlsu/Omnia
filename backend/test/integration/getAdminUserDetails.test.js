@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import express from "express";
 import mongoose from "mongoose";
+import request from "supertest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { getAdminUserDetails } from "../../src/getAdminUserDetails.js";
-import express from "express";
-import request from "supertest";
 import adminRoutes from "../../src/routes/adminRoutes.js";
+
 test("admin user details count only the user's own wishlists and gifts", async () => {
   const mongo = await MongoMemoryServer.create();
 
@@ -42,10 +43,36 @@ test("admin user details count only the user's own wishlists and gifts", async (
     assert.equal(lina.gifts, 1);
 
     assert.equal(await getAdminUserDetails("missing-user"), null);
-  } 
-  
-  
-  finally {
+
+    const app = express();
+
+    // Simulate a signed-in admin in this test.
+    app.use((req, res, next) => {
+      req.user = { id: "test-admin", role: "admin", status: "active" };
+      next();
+    });
+
+    app.use("/api/admin", adminRoutes);
+
+    const found = await request(app)
+      .get("/api/admin/users/u1")
+      .expect(200);
+
+    assert.equal(found.body.success, true);
+    assert.equal(found.body.data.id, "u1");
+    assert.equal(found.body.data.name, "Sara");
+    assert.equal(found.body.data.registries, 2);
+    assert.equal(found.body.data.gifts, 3);
+
+    const missing = await request(app)
+      .get("/api/admin/users/missing-user")
+      .expect(404);
+
+    assert.deepEqual(missing.body, {
+      success: false,
+      message: "User not found",
+    });
+  } finally {
     try {
       await mongoose.disconnect();
     } finally {
