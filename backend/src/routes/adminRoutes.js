@@ -9,6 +9,7 @@ import {
   updateAdminUserStatus,
 } from "../updateAdminUserStatus.js";
 import { AdminReportFilterError, listAdminReports } from "../listAdminReports.js";
+import { getAdminReportDetails } from "../getAdminReportDetails.js";
 
 
 const adminRoutes = Router();
