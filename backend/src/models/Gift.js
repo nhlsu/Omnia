@@ -1,12 +1,19 @@
 import mongoose from "mongoose";
+import { randomUUID } from "crypto";
 
 // Gift images: imageUrl stays null when there is no picture. The frontend
 // shows the placeholder image in that case (FR-O3), not the API.
 
 const giftSchema = new mongoose.Schema(
   {
+    // String UUID ids (team agreement), not Mongo ObjectIds.
+    _id: {
+      type: String,
+      default: () => randomUUID(),
+    },
+
     registryId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: "Registry",
       required: true,
       index: true,
@@ -21,14 +28,14 @@ const giftSchema = new mongoose.Schema(
       maxlength: 80,
     },
 
-    price: {
+    // Price stored in halalas (1 SAR = 100 halalas), as the team agreed.
+    // null = no price. Otherwise a whole number of at least 1.
+    priceHalalas: {
       type: Number,
       default: null,
       validate: {
-        // null = no price. Otherwise must be > 0 with at most 2 decimals.
-        validator: (v) =>
-          v === null || (v > 0 && Math.abs(Math.round(v * 100) - v * 100) < 1e-9),
-        message: "Price must be a positive amount with at most 2 decimals",
+        validator: (v) => v === null || (Number.isInteger(v) && v >= 1),
+        message: "Price must be a whole number of halalas, at least 1",
       },
     },
 
@@ -44,6 +51,26 @@ const giftSchema = new mongoose.Schema(
       },
     },
 
+    // Changed only by the guest reservation and pledge code, never by the owner.
+    reservedUnits: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: "Reserved units must be a whole number",
+      },
+    },
+    pledgedHalalas: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: "Pledged halalas must be a whole number",
+      },
+    },
+
     notes: { type: String, trim: true, default: "" },     // size, colour, etc.
     imageUrl: { type: String, default: null },            // null → the frontend shows the placeholder
     productUrl: { type: String, default: null },          // purchase link (kept even if fetch failed, FR-O2)
@@ -55,8 +82,12 @@ const giftSchema = new mongoose.Schema(
 
 giftSchema.set("toJSON", {
   transform(doc, ret) {
-    ret.id = ret._id.toString();
-    if (ret.registryId) ret.registryId = ret.registryId.toString();
+    // All ids are already strings, so no .toString() needed.
+    ret.id = ret._id;
+
+    // The frontend gets the price in SAR; halalas stay internal.
+    ret.price = ret.priceHalalas == null ? null : ret.priceHalalas / 100;
+    delete ret.priceHalalas;
 
     delete ret._id;
     delete ret.__v;
