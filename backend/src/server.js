@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import mongoose from "mongoose";
 import dns from "node:dns";
 import registryRoutes from "./routes/registryRoutes.js";
+import productRoutes from "./routes/productRoutes.js";
 
 dotenv.config({
   path: new URL("../.env", import.meta.url),
@@ -35,6 +36,9 @@ app.get("/api/health", (req, res) => {
 
 // Registry Owner API (fakeOwner is applied inside registryRoutes until real login is merged).
 app.use("/api/registries", registryRoutes);
+
+// Product link preview for the add-gift form (FR-O2).
+app.use("/api/products", productRoutes);
 
 // Unknown routes.
 app.use((req, res) => {
@@ -77,4 +81,4 @@ async function startServer() {
   }
 }
 
-startServer();
+startServer(); 
