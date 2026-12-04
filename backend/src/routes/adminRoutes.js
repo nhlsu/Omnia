@@ -27,12 +27,22 @@ import {
 } from "../addAdminOccasionType.js";
 import OccasionType from "../models/OccasionType.js";
 import { updateAdminOccasionType } from "../updateAdminOccasionType.js";
+import { getAdminDashboard } from "../getAdminDashboard.js";
 
 
 const adminRoutes = Router();
 
 // Only active admins can access these routes.
 adminRoutes.use(requireAdmin);
+// Get dashboard counts and the three newest open reports.
+adminRoutes.get("/dashboard", async (req, res, next) => {
+  try {
+    const dashboard = await getAdminDashboard();
+    return res.json({ success: true, data: dashboard });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 // Get the list of users.
 adminRoutes.get("/users", async (req, res, next) => {

@@ -24,7 +24,7 @@ async function loadNames(collectionName, ids) {
   return new Map(items.map((item) => [String(item.id ?? item._id), item]));
 }
 
-export async function listAdminReports(filter = "Open") {
+export async function listAdminReports(filter = "Open", limit) {
   if (filter !== "Open" && filter !== "Closed") {
     throw new AdminReportFilterError("Report filter must be Open or Closed.");
   }
@@ -34,16 +34,17 @@ export async function listAdminReports(filter = "Open") {
     ? { $in: closedStatuses }
     : { $nin: closedStatuses };
 
-  const reports = await mongoose.connection.collection("reports")
+  const query = mongoose.connection.collection("reports")
     .find({ status }, {
       projection: {
         id: 1, giftId: 1, registryId: 1, targetType: 1, targetId: 1,
         type: 1, status: 1, reportedContent: 1, reason: 1, createdAt: 1,
       },
     })
-    .sort({ createdAt: -1, _id: -1 })
-    .toArray();
+    .sort({ createdAt: -1, _id: -1 });
 
+if (limit !== undefined) query.limit(limit);
+const reports = await query.toArray();
   const targets = reports.map((report) => ({
     report,
     giftId: report.giftId || (report.targetType === "gift" ? report.targetId : null),

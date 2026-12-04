@@ -124,6 +124,21 @@ async function fetchAdminOccasionTypes(signal) {
   return result.data;
 }
 
+async function fetchAdminDashboard(signal) {
+  const response = await fetch("/api/admin/dashboard", {
+    credentials: "same-origin",
+    signal,
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not load dashboard.");
+  }
+
+  const result = await response.json();
+  return result.data;
+}
+
 
 export default function AdminPage() {
 
@@ -137,6 +152,11 @@ export default function AdminPage() {
 
   const [data, setData] = useState(loadAdminData);
   const [page, setPage] = useState("dashboard");
+  const [dashboardResult, setDashboardResult] = useState({
+  data: null,
+  loading: true,
+  error: "",
+});
   const [userQuery, setUserQuery] = useState("");
   const [usersPage, setUsersPage] = useState(1);
   const [usersResult, setUsersResult] = useState({
@@ -348,6 +368,29 @@ useEffect(() => {
   loadOccasions();
  return () => controller.abort();
 }, [page, settingsTab, occasionsRevision]);
+useEffect(() => {
+  if (page !== "dashboard") return;
+
+  const controller = new AbortController();
+  setDashboardResult({ data: null, loading: true, error: "" });
+
+  async function loadDashboard() {
+    try {
+      const data = await fetchAdminDashboard(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setDashboardResult({ data, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setDashboardResult({ data: null, loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadDashboard();
+  return () => controller.abort();
+}, [page]);
 
 
   useEffect(() => {
@@ -381,14 +424,40 @@ useEffect(() => {
     catch (error) { notify(error.message || "Something went wrong."); }
   };
 
-  const openReports = data.reports.filter((report) => report.status === "Open").length;
-  const stats = [
-    { label: "Users", value: data.users.length.toLocaleString(), icon: Users, tone: "lavender" },
-    { label: "Wishlists", value: data.registries.length.toLocaleString(), icon: ClipboardList, tone: "mint" },
-    { label: "Gift items", value: data.gifts.length.toLocaleString(), icon: Gift, tone: "peach" },
-    { label: "Open reports", value: openReports.toLocaleString(), icon: ShieldAlert, tone: "purple", action: () => { setReportFilter("Open"); setSelectedReportId(null); setPage("reports"); } },
-  ];
+  const counts = dashboardResult.data?.counts;
+const openReports = counts?.openReports;
 
+const stats = [
+  {
+    label: "Users",
+    value: counts?.users.toLocaleString() ?? "—",
+    icon: Users,
+    tone: "lavender",
+  },
+  {
+    label: "Wishlists",
+    value: counts?.wishlists.toLocaleString() ?? "—",
+    icon: ClipboardList,
+    tone: "mint",
+  },
+  {
+    label: "Gift items",
+    value: counts?.giftItems.toLocaleString() ?? "—",
+    icon: Gift,
+    tone: "peach",
+  },
+  {
+    label: "Open reports",
+    value: openReports?.toLocaleString() ?? "—",
+    icon: ShieldAlert,
+    tone: "purple",
+    action: () => {
+      setReportFilter("Open");
+      setSelectedReportId(null);
+      setPage("reports");
+    },
+  },
+];
   const listUsers = usersResult.rows.map((user) => ({
   ...user,
   status: user.status === "suspended" ? "Suspended" : "Active",
@@ -672,7 +741,7 @@ function reactivateUser(userId) {
         </header>
 
         <div className="om-content">
-          {page === "dashboard" && <Dashboard data={data} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
+          {page === "dashboard" && <Dashboard result={dashboardResult} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
           {page === "users" && selectedUserId === null && (
   <UsersPage
     users={listUsers}
@@ -800,8 +869,16 @@ function PageHeading({ eyebrow, title, description, actions }) {
   return <div className="om-page-heading"><div>{eyebrow && <div className="om-eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="om-heading-actions">{actions}</div>}</div>;
 }
 
-function Dashboard({ data, stats, onNav, onSettingsTab }) {
-  const recent = [...data.reports].filter((report) => report.status === "Open").sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
+function Dashboard({ result, stats, onNav, onSettingsTab }) {
+  if (result.loading) {
+    return <p role="status">Loading dashboard…</p>;
+  }
+
+  if (result.error) {
+    return <p className="om-form-error" role="alert">{result.error}</p>;
+  }
+
+  const { counts, recentReports: recent } = result.data;
   return <>
     <PageHeading eyebrow="PLATFORM OVERVIEW" title="Dashboard" description="A quick overview of what’s happening on Omnia." actions={<span className="om-updated"><span /> Updated just now</span>} />
     <section className="om-stat-grid" aria-label="Platform statistics">
@@ -812,8 +889,8 @@ function Dashboard({ data, stats, onNav, onSettingsTab }) {
       {recent.length ? <div className="om-report-preview-list">{recent.map((report) => <button className="om-report-preview" key={report.id} onClick={() => onNav("reports")}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small></span><span className="om-status open">Open</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={<CircleCheck size={20} />} title="All clear" text="There are no open reports to review." />}
     </section>
     <section className="om-panel om-manage-panel"><div className="om-panel-heading"><div><h2>Manage platform</h2><p>Keep supported options up to date.</p></div></div><div className="om-manage-grid">
-      <button className="om-manage-card" onClick={() => { onSettingsTab("stores"); onNav("settings"); }}><span className="om-manage-icon"><Store size={17} /></span><span><b>Supported stores</b><small>{data.stores.filter((store) => store.isActive).length} active stores</small></span><ChevronRight className="om-chevron" size={18} /></button>
-      <button className="om-manage-card" onClick={() => { onSettingsTab("occasions"); onNav("settings"); }}><span className="om-manage-icon"><PartyPopper size={17} /></span><span><b>Occasion types</b><small>{data.occasionTypes.filter((item) => item.isActive).length} active types</small></span><ChevronRight className="om-chevron" size={18} /></button>
+      <button className="om-manage-card" onClick={() => { onSettingsTab("stores"); onNav("settings"); }}><span className="om-manage-icon"><Store size={17} /></span><span><b>Supported stores</b><small>{counts.activeStores} active stores</small></span><ChevronRight className="om-chevron" size={18} /></button>
+      <button className="om-manage-card" onClick={() => { onSettingsTab("occasions"); onNav("settings"); }}><span className="om-manage-icon"><PartyPopper size={17} /></span><span><b>Occasion types</b><small>{counts.activeOccasionTypes} active types</small></span><ChevronRight className="om-chevron" size={18} /></button>
     </div></section>
     <footer className="om-footer">Omnia Admin <span>·</span> Keeping celebrations thoughtful</footer>
   </>;
