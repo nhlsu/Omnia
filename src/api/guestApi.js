@@ -75,3 +75,71 @@ export async function cancelReservation(registryId, code) {
   });
   return result.data;
 }
+
+// The secret contributor tokens this browser received after pledging: { giftId: token }.
+// A NEW key, so old Phase 4 contribution ids are never sent as tokens.
+const CONTRIBUTOR_TOKENS_KEY = "omnia_contributor_tokens";
+
+function readContributorTokens() {
+  return JSON.parse(localStorage.getItem(CONTRIBUTOR_TOKENS_KEY) || "{}");
+}
+
+// The token for one gift, or null if this guest hasn't pledged to it on this browser
+export function getMyContributorToken(giftId) {
+  return readContributorTokens()[giftId] || null;
+}
+
+function rememberContributorToken(giftId, token) {
+  const tokens = readContributorTokens();
+  tokens[giftId] = token;
+  localStorage.setItem(CONTRIBUTOR_TOKENS_KEY, JSON.stringify(tokens));
+}
+
+// Notes requests send the token in a header (GET requests can't have a body)
+function contributorHeaders(giftId) {
+  return { "X-Contributor-Token": getMyContributorToken(giftId) || "" };
+}
+
+// W17: who pledged to this group gift (safe fields only, no emails) (G6, G8)
+export async function getGiftContributors(giftId) {
+  const result = await apiRequest(`/api/public/gifts/${idPart(giftId)}/contributions`);
+  return result.data;
+}
+
+// W17: pledge to a group gift. contributionData = { displayName, amount, isAnonymous }.
+// The server answers with a secret contributorToken, saved here for W18.
+export async function addContribution(giftId, contributionData) {
+  const result = await apiRequest(`/api/public/gifts/${idPart(giftId)}/contributions`, {
+    method: "POST",
+    body: contributionData,
+  });
+  rememberContributorToken(giftId, result.data.contributorToken);
+  return result.data;
+}
+
+// W18: read the notes. Only contributors can (the server checks the token) (G7)
+export async function getGiftNotes(giftId) {
+  const result = await apiRequest(`/api/public/gifts/${idPart(giftId)}/notes`, {
+    headers: contributorHeaders(giftId),
+  });
+  return result.data;
+}
+
+// W18: post a note. The author name comes from the pledge on the server
+export async function addNote(giftId, text) {
+  const result = await apiRequest(`/api/public/gifts/${idPart(giftId)}/notes`, {
+    method: "POST",
+    headers: contributorHeaders(giftId),
+    body: { text },
+  });
+  return result.data;
+}
+
+// W19: report a public wishlist or a gift. reportData = { reason, details, giftId }
+export async function submitReport(registryId, reportData) {
+  const result = await apiRequest(`/api/public/registries/${idPart(registryId)}/reports`, {
+    method: "POST",
+    body: reportData,
+  });
+  return result.data;
+}
