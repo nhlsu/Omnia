@@ -4,6 +4,7 @@ import express from "express";
 import request from "supertest";
 import guestRoutes from "../src/routes/guestRoutes.js";
 import Contribution from "../src/models/Contribution.js";
+import Note from "../src/models/Note.js";
 import { hashToken } from "../src/utils/guestHelpers.js";
 import { User, Registry, Gift } from "./helpers/sharedModels.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
@@ -157,4 +158,82 @@ test("a group gift in a hidden wishlist can't be opened or pledged to", async ()
   assert.equal(list.status, 404);
   assert.equal(res.status, 404);
   assert.equal(await Contribution.countDocuments(), 0);
+});
+
+// ---------- Group gift notes (W18, G7) ----------
+
+// The secret token goes in the header, like contributorHeaders in guestApi.js
+function readNotes(giftId, token) {
+  return request(app)
+    .get(`/api/public/gifts/${giftId}/notes`)
+    .set("X-Contributor-Token", token);
+}
+
+function postNote(giftId, token, body) {
+  return request(app)
+    .post(`/api/public/gifts/${giftId}/notes`)
+    .set("X-Contributor-Token", token)
+    .send(body);
+}
+
+// TEST 8: a contributor posts a note and reads the thread
+test("a contributor can post a note and read the thread", async () => {
+  const gift = await createGroupGift();
+  const { contributorToken } = (await pledge(gift._id)).body.data;   // pledge first, keep the token
+
+  const posted = await postNote(gift._id, contributorToken, { text: "  I can buy it Thursday " });
+
+  assert.equal(posted.status, 201);
+  assert.equal(posted.body.data.text, "I can buy it Thursday");   // trimmed
+  assert.equal(posted.body.data.authorName, "Noura");
+
+  const thread = await readNotes(gift._id, contributorToken);
+
+  assert.equal(thread.status, 200);
+  assert.deepEqual(thread.body.data.map((note) => note.text), ["I can buy it Thursday"]);
+});
+
+// TEST 9: no token, a fake token with the right length, or a REAL token from another gift -> 403
+test("no token, a fake token, or another gift's token can't read or post notes (403)", async () => {
+  const gift = await createGroupGift();
+  const otherGift = await createGroupGift();
+  const { contributorToken: otherToken } = (await pledge(otherGift._id)).body.data;
+
+  const tries = [
+    await readNotes(gift._id, ""),                  // no token
+    await readNotes(gift._id, "a".repeat(64)),   // fake token, right length
+    await readNotes(gift._id, otherToken),           // real token, wrong gift
+    await postNote(gift._id, otherToken, { text: "Hi" }),
+  ];
+
+  for (const res of tries) {
+    assert.equal(res.status, 403);
+  }
+  assert.equal(await Note.countDocuments(), 0);
+});
+
+// TEST 10: the author name comes from the PLEDGE. A name sent in the body is ignored
+test("the author name comes from the pledge, not from the request", async () => {
+  const gift = await createGroupGift();
+  const { contributorToken } = (await pledge(gift._id)).body.data;
+
+  const res = await postNote(gift._id, contributorToken, { text: "Hello", authorName: "Elham" });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.authorName, "Noura");
+});
+
+// TEST 11: empty note, or more than 300 characters -> 400, nothing saved
+test("an empty note or a note over 300 characters is rejected", async () => {
+  const gift = await createGroupGift();
+  const { contributorToken } = (await pledge(gift._id)).body.data;
+
+  const empty = await postNote(gift._id, contributorToken, { text: "   " });
+  const tooLong = await postNote(gift._id, contributorToken, { text: "x".repeat(301) });
+
+  for (const res of [empty, tooLong]) {
+    assert.equal(res.status, 400);
+    assert.ok(res.body.errors.text);
+  }
+  assert.equal(await Note.countDocuments(), 0);
 });
