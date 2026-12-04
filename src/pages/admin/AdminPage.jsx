@@ -47,6 +47,21 @@ async function fetchAdminUsers(search, page, signal) {
   return result.data;
 }
 
+async function fetchAdminUserDetails(userId, signal) {
+  const response = await fetch(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    { credentials: "same-origin", signal }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load user details.");
+  }
+
+  return result.data;
+}
+
 
 export default function AdminPage() {
 
@@ -68,6 +83,11 @@ export default function AdminPage() {
     error: "",
   });
   const [selectedUserId, setSelectedUserId] = useState(null);
+  const [userDetailsResult, setUserDetailsResult] = useState({
+  id: null,
+  user: null,
+  error: "",
+});
   const [reportFilter, setReportFilter] = useState("Open");
   const [selectedReportId, setSelectedReportId] = useState(null);
   const [settingsTab, setSettingsTab] = useState("stores");
@@ -98,6 +118,41 @@ export default function AdminPage() {
   loadUsers();
   return () => controller.abort();
 }, [page, userQuery, usersPage]);
+
+useEffect(() => {
+  if (page !== "users" || selectedUserId === null) return;
+
+  const controller = new AbortController();
+  setUserDetailsResult({ id: selectedUserId, user: null, error: "" });
+
+  async function loadUserDetails() {
+    try {
+      const user = await fetchAdminUserDetails(selectedUserId, controller.signal);
+      if (controller.signal.aborted) return;
+
+      setUserDetailsResult({
+        id: selectedUserId,
+        user: {
+          ...user,
+          role: user.role === "admin" ? "Admin" : "Registry Owner",
+          status: user.status === "suspended" ? "Suspended" : "Active",
+        },
+        error: "",
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      setUserDetailsResult({
+        id: selectedUserId,
+        user: null,
+        error: error.message,
+      });
+    }
+  }
+
+  loadUserDetails();
+  return () => controller.abort();
+}, [page, selectedUserId]);
 
   useEffect(() => {
     let active = true;
@@ -160,7 +215,9 @@ function changeUserQuery(value) {
     return <Navigate to="/" replace />;
   }
 
-  const selectedUser = data.users.find((user) => user.id === selectedUserId);
+  const selectedDetails =
+  userDetailsResult.id === selectedUserId ? userDetailsResult : null;
+  const selectedUser = selectedDetails?.user;
   const visibleReports = data.reports
     .filter((report) => reportFilter === "Open" ? report.status === "Open" : report.status === "Closed")
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -192,26 +249,33 @@ function changeUserQuery(value) {
   return result.data;
 }
 
-  async function changeUserStatus(userId, status, reason = "") {
+ async function changeUserStatus(userId, status, reason = "") {
   const updated = await requestUserStatusChange(userId, status, reason);
   const suspended = updated.status === "suspended";
 
-  commit(
-    (current) => ({
-      ...current,
-      users: current.users.map((user) =>
-        user.id === updated.id
-          ? {
-              ...user,
-              status: suspended ? "Suspended" : "Active",
-              suspensionReason: updated.suspensionReason,
-            }
-          : user
-      ),
-    }),
-    suspended ? "Account suspended." : "Account reactivated."
-  );
+  setUsersResult((current) => ({
+    ...current,
+    rows: current.rows.map((user) =>
+      user.id === updated.id
+        ? { ...user, status: updated.status }
+        : user
+    ),
+  }));
 
+  setUserDetailsResult((current) => {
+    if (current.id !== updated.id || !current.user) return current;
+
+    return {
+      ...current,
+      user: {
+        ...current.user,
+        status: suspended ? "Suspended" : "Active",
+        suspensionReason: updated.suspensionReason,
+      },
+    };
+  });
+
+  notify(suspended ? "Account suspended." : "Account reactivated.");
   setModal(null);
 }
 
@@ -320,16 +384,43 @@ function reactivateUser(userId) {
 
         <div className="om-content">
           {page === "dashboard" && <Dashboard data={data} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
-          {page === "users" && (selectedUser
-            ? <UserDetails user={selectedUser} onBack={() => setSelectedUserId(null)} onSuspend={() => setModal({ type: "suspend", user: selectedUser })} onReactivate={() => setModal({ type: "reactivate", user: selectedUser })} />
-            : <UsersPage
-                users={listUsers}
-                query={userQuery}
-                onQuery={changeUserQuery}
-                onSelect={setSelectedUserId}
-                loading={usersResult.loading}
-                error={usersResult.error}
-              />)}
+          {page === "users" && selectedUserId === null && (
+  <UsersPage
+    users={listUsers}
+    query={userQuery}
+    onQuery={changeUserQuery}
+    onSelect={setSelectedUserId}
+    loading={usersResult.loading}
+    error={usersResult.error}
+  />
+)}
+
+{page === "users" && selectedUserId !== null && (
+  selectedUser ? (
+    <UserDetails
+      user={selectedUser}
+      onBack={() => setSelectedUserId(null)}
+      onSuspend={() => setModal({ type: "suspend", user: selectedUser })}
+      onReactivate={() => setModal({ type: "reactivate", user: selectedUser })}
+    />
+  ) : (
+    <section className="om-panel">
+      <button
+        type="button"
+        className="om-back-button"
+        onClick={() => setSelectedUserId(null)}
+      >
+        <ArrowLeft size={14} /> Users
+      </button>
+
+      {selectedDetails?.error ? (
+        <p className="om-form-error" role="alert">{selectedDetails.error}</p>
+      ) : (
+        <p role="status">Loading user details…</p>
+      )}
+    </section>
+  )
+)}
           {page === "reports" && (selectedReport
             ? <ReportDetails report={selectedReport} data={data} onBack={() => setSelectedReportId(null)} onResolve={(action) => setModal({ type: "report-action", report: selectedReport, action })} onDismiss={() => setModal({ type: "dismiss", report: selectedReport })} onRestore={restoreRegistry} />
             : <ReportsPage reports={visibleReports} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
