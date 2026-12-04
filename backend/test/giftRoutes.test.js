@@ -35,6 +35,14 @@ function addGift(owner, registryId, body) {
     .send(body);
 }
 
+// Edits a gift in the registry as the given owner.
+function updateGift(owner, registryId, giftId, body) {
+  return request(app)
+    .patch(`/api/registries/${registryId}/gifts/${giftId}`)
+    .set("X-Owner-Id", owner)
+    .send(body);
+}
+
 test("adds a gift with defaults and the price in SAR (201)", async () => {
   const registryId = await createRegistry(OWNER_A);
 
@@ -73,4 +81,38 @@ test("rejects a group gift without a price (400)", async () => {
   assert.equal(res.status, 400);
   assert.equal(res.body.success, false);
   assert.ok(res.body.errors.price);
+});
+
+test("blocks lowering quantity below what's reserved (409)", async () => {
+  const registryId = await createRegistry(OWNER_A);
+  const added = await addGift(OWNER_A, registryId, { name: "Plates", quantity: 3 });
+  const giftId = added.body.data.id;
+
+  // Fake a guest reserving 2 units.
+  await Gift.updateOne({ _id: giftId }, { $set: { reservedUnits: 2 } });
+
+  const res = await updateGift(OWNER_A, registryId, giftId, { quantity: 1 });
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.success, false);
+  assert.ok(res.body.errors.quantity);
+
+  // The rejected edit left the stored quantity unchanged.
+  const stored = await Gift.findById(giftId).lean();
+  assert.equal(stored.quantity, 3);
+});
+
+test("blocks turning off a group gift with pledges (409)", async () => {
+  const registryId = await createRegistry(OWNER_A);
+  const added = await addGift(OWNER_A, registryId, { name: "Sofa", isGroupGift: true, price: 300 });
+  const giftId = added.body.data.id;
+
+  // Fake guests pledging 50 SAR.
+  await Gift.updateOne({ _id: giftId }, { $set: { pledgedHalalas: 5000 } });
+
+  const res = await updateGift(OWNER_A, registryId, giftId, { isGroupGift: false });
+
+  assert.equal(res.status, 409);
+  assert.equal(res.body.success, false);
+  assert.ok(res.body.errors.isGroupGift);
 });
