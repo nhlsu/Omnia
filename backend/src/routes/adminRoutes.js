@@ -73,4 +73,21 @@ adminRoutes.patch("/users/:id/status", async (req, res, next) => {
   }
 });
 
+// List reports for the selected admin tab.
+adminRoutes.get("/reports", async (req, res, next) => {
+  try {
+    const reports = await listAdminReports(req.query.filter);
+    return res.json({ success: true, data: reports });
+  } catch (error) {
+    if (error instanceof AdminReportFilterError) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return next(error);
+  }
+});
+
 export default adminRoutes;

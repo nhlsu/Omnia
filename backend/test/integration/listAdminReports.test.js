@@ -6,6 +6,9 @@ import {
   AdminReportFilterError,
   listAdminReports,
 } from "../../src/listAdminReports.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 
 let mongo;
 
