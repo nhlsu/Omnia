@@ -497,7 +497,7 @@ function reactivateUser(userId) {
 )}
           {page === "reports" && (selectedReport
             ? <ReportDetails report={selectedReport} data={data} onBack={() => setSelectedReportId(null)} onResolve={(action) => setModal({ type: "report-action", report: selectedReport, action })} onDismiss={() => setModal({ type: "dismiss", report: selectedReport })} onRestore={restoreRegistry} />
-            : <ReportsPage reports={visibleReports} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
+            : <ReportsPage reports={reportsResult.rows} loading={reportsResult.loading} error={reportsResult.error} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
           {page === "settings" && <SettingsPage data={data} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
         </div>
       </main>
@@ -632,12 +632,16 @@ function UserDetails({ user, onBack, onSuspend, onReactivate }) {
 
 function Detail({ label, value }) { return <div className="om-detail"><span>{label}</span><b>{value}</b></div>; }
 
-function ReportsPage({ reports, filter, onFilter, onSelect }) {
+function ReportsPage({ reports, filter, onFilter, onSelect, loading, error }) {
   return <>
     <PageHeading eyebrow="SAFETY & MODERATION" title="Reports" description="Review content reported by guests." />
     <section className="om-panel">
       <div className="om-tabs"><button className={filter === "Open" ? "active" : ""} onClick={() => onFilter("Open")}>Open <span>{reports.length && filter === "Open" ? reports.length : ""}</span></button><button className={filter === "Closed" ? "active" : ""} onClick={() => onFilter("Closed")}>Closed</button></div>
-      {reports.length ? <div className="om-report-list">{reports.map((report) => <button className="om-report-row" key={report.id} onClick={() => onSelect(report.id)}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small><small>Reported {formatDate(report.createdAt)}</small></span><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={filter === "Open" ? <CircleCheck size={19} /> : <ClipboardList size={19} />} title={filter === "Open" ? "No open reports" : "No closed reports yet"} text={filter === "Open" ? "New reports will appear here." : "Reviewed reports will appear here."} />}
+      {loading ? (
+  <p role="status">Loading reports…</p>
+) : error ? (
+  <p className="om-form-error" role="alert">{error}</p>
+) : reports.length ?<div className="om-report-list">{reports.map((report) => <button className="om-report-row" key={report.id} onClick={() => onSelect(report.id)}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small><small>Reported {formatDate(report.createdAt)}</small></span><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={filter === "Open" ? <CircleCheck size={19} /> : <ClipboardList size={19} />} title={filter === "Open" ? "No open reports" : "No closed reports yet"} text={filter === "Open" ? "New reports will appear here." : "Reviewed reports will appear here."} />}
     </section>
   </>;
 }
