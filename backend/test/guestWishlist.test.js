@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import request from "supertest";
 import guestRoutes from "../src/routes/guestRoutes.js";
+import Report from "../src/models/Report.js";
 import { User, Registry, Gift, OccasionType } from "./helpers/sharedModels.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
@@ -120,4 +121,74 @@ test("returns 404 for a gift that does not exist", async () => {
 
   assert.equal(res.status, 404);
   assert.equal(res.body.message, "Gift not found.");
+});
+
+// ---------- Reports: POST /api/public/registries/:registryId/reports (W19) ----------
+
+function report(registryId, body) {
+  return request(app).post(`/api/public/registries/${registryId}/reports`).send(body);
+}
+
+// TEST 7: a public wishlist is reported and saved as "open" for the admin
+test("reports a public wishlist and saves it as open", async () => {
+  const registry = await createWishlist({ visibility: "public" });
+
+  const res = await report(registry._id, { reason: "spam", details: "  Looks like a fake shop " });
+
+  assert.equal(res.status, 201);
+  assert.equal(res.body.message, "Thanks, our team will review this.");
+
+  // check what was really saved
+  const saved = await Report.findById(res.body.data.id);
+  assert.equal(saved.status, "open");
+  assert.equal(saved.type, "registry");
+  assert.equal(saved.giftId, null);
+  assert.equal(saved.details, "Looks like a fake shop");   // trimmed
+});
+
+// TEST 8: one gift of a public wishlist
+test("reports one gift of a public wishlist", async () => {
+  const registry = await createWishlist({ visibility: "public" });
+  const mug = await Gift.findOne({ registryId: registry._id, name: "Coffee mug" });
+
+  const res = await report(registry._id, { reason: "inappropriate", giftId: mug._id });
+
+  assert.equal(res.status, 201);
+  const saved = await Report.findById(res.body.data.id);
+  assert.equal(saved.type, "gift");
+  assert.equal(saved.giftId, mug._id);
+});
+
+// TEST 9: Link only wishlists can't be reported (the server checks, not only the hidden button)
+test("only public wishlists can be reported", async () => {
+  const registry = await createWishlist({ visibility: "linkOnly" });
+
+  const res = await report(registry._id, { reason: "spam" });
+
+  assert.equal(res.status, 403);
+  assert.equal(res.body.message, "Only public wishlists can be reported.");
+  assert.equal(await Report.countDocuments(), 0);
+});
+
+// TEST 10: a gift from ANOTHER (private) wishlist can't be reported through a public one
+test("a gift from another wishlist can't be reported here", async () => {
+  const registry = await createWishlist({ visibility: "public" });
+  const other = await createWishlist({ visibility: "private" });
+  const privateGift = await Gift.findOne({ registryId: other._id });
+
+  const res = await report(registry._id, { reason: "other", giftId: privateGift._id });
+
+  assert.equal(res.status, 404);
+  assert.equal(res.body.message, "Gift not found in this wishlist.");
+});
+
+// TEST 11: the reason must be one of the three in W19
+test("a report needs one of the allowed reasons", async () => {
+  const registry = await createWishlist({ visibility: "public" });
+
+  const res = await report(registry._id, { reason: "boring" });
+
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.reason);
+  assert.equal(await Report.countDocuments(), 0);
 });
