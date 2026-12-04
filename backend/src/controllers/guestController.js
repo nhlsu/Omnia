@@ -287,3 +287,26 @@ export async function lookupReservation(req, res) {
     },
   });
 }
+
+// STEP 14: POST /api/public/registries/:registryId/reservations/cancel (W16, G5)
+// The code is the proof the reservation is yours (an id alone isn't enough).
+export async function cancelReservation(req, res) {
+  const code = cleanCode(req.body?.code);
+
+  if (code.length !== 6) {
+    return reservationNotFound(res);
+  }
+
+  // find AND delete in ONE operation. If two cancel requests arrive together,
+  // only one gets the reservation back; the other gets null.
+  const deleted = await Reservation.findOneAndDelete({ code, registryId: req.params.registryId }).lean();
+
+  if (!deleted) {
+    return reservationNotFound(res);
+  }
+
+  // only the request that really deleted it gives the units back -> the gift is available again
+  await releaseGiftUnits(deleted.giftId, deleted.units);
+
+  res.json({ success: true, message: "Reservation cancelled.", data: { id: deleted._id } });
+}
