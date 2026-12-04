@@ -1,12 +1,13 @@
 import { Router } from "express";
+import { guestWriteLimiter, reservationCodeLimiter } from "../middleware/guestRateLimits.js";
 import {
   getPublicWishlist,
   getPublicGift,
   createReservation,
   lookupReservation,
   cancelReservation,
+  createContribution,
 } from "../controllers/guestController.js";
-import { guestWriteLimiter, reservationCodeLimiter } from "../middleware/guestRateLimits.js";
 
 // All guest routes. They are mounted under /api/public, so this one is
 // GET /api/public/registries/:registryId
@@ -19,5 +20,7 @@ router.post("/gifts/:giftId/reservations", guestWriteLimiter, createReservation)
 // G5: the code is in the body, and code attempts are limited (stops guessing)
 router.post("/registries/:registryId/reservations/lookup", reservationCodeLimiter, lookupReservation);
 router.post("/registries/:registryId/reservations/cancel", reservationCodeLimiter, cancelReservation);
+// G6: pledge to a group gift (same spam limit as reservations)
+router.post("/gifts/:giftId/contributions", guestWriteLimiter, createContribution);
 
 export default router;

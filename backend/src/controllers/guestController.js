@@ -1,8 +1,9 @@
 import mongoose from "mongoose";
 import { getGiftStatus } from "../utils/giftStatus.js";
-import { halalasToSar, generateReservationCode } from "../utils/guestHelpers.js";
-import { validateReservationInput } from "../validators/guestValidators.js";
+import { halalasToSar, generateReservationCode, createSecretToken, hashToken } from "../utils/guestHelpers.js";
+import { validateReservationInput, validateContributionInput } from "../validators/guestValidators.js";
 import Reservation from "../models/Reservation.js";
+import Contribution from "../models/Contribution.js";
 
 // Registry, Gift, User and OccasionType belong to teammates. We look them up BY NAME when a
 // request comes in, so this works with their real models and with our temporary test models.
@@ -366,4 +367,75 @@ async function releasePledge(giftId, amountHalalas) {
     { _id: giftId, pledgedHalalas: { $gte: amountHalalas } },
     { $inc: { pledgedHalalas: -amountHalalas } }
   );
+}
+
+// STEP 18: POST /api/public/gifts/:giftId/contributions (W17, G6, G8). Pledges only, no payments.
+export async function createContribution(req, res) {
+
+  // 1. check the form (name + valid SAR amount -> halalas)
+  const { errors, data } = validateContributionInput(req.body);
+
+  if (Object.keys(errors).length > 0) {
+    return res.status(400).json({ success: false, message: "Please check the form.", errors });
+  }
+
+  // 2. the gift exists
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  // 3. its wishlist is open to guests
+  if (!(await findOpenRegistry(gift.registryId))) {
+    return wishlistUnavailable(res);
+  }
+
+  // 4. the Phase 4 rules: group gift, not reserved, not fully funded, SAR 50 minimum, max = remaining
+  const problem = pledgeProblem(gift, data.amountHalalas);
+
+  if (problem) {
+    return res.status(409).json({ success: false, message: problem });
+  }
+
+  // 5. add the amount ATOMICALLY. null -> someone pledged at the same moment
+  const updatedGift = await claimPledge(gift._id, data.amountHalalas);
+
+  if (!updatedGift) {
+    const latest = await model("Gift").findById(gift._id).lean();
+    const message = pledgeProblem(latest, data.amountHalalas) || "Someone just pledged. Please try again.";
+    return res.status(409).json({ success: false, message });
+  }
+
+  // 6. make the secret token. Only its HASH is saved; the token itself goes to the guest once
+  const contributorToken = createSecretToken();
+  let contribution;
+
+  try {
+    contribution = await Contribution.create({
+      giftId: gift._id,
+      registryId: gift.registryId,
+      ...data,
+      tokenHash: hashToken(contributorToken),
+    });
+  } catch (error) {
+    await releasePledge(gift._id, data.amountHalalas);   // give the amount back
+    throw error;
+  }
+
+  // 7. 201. The token is sent ONCE; guestApi.js saves it for the notes page (W18)
+  res.status(201).json({
+    success: true,
+    message: "Pledge saved.",
+    data: {
+      contribution: {
+        id: contribution._id,
+        displayName: contribution.displayName,
+        amount: halalasToSar(contribution.amountHalalas),
+        isAnonymous: contribution.isAnonymous,
+      },
+      contributorToken,
+      gift: toPublicGift(updatedGift),
+    },
+  });
 }
