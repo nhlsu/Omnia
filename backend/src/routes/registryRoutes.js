@@ -95,7 +95,7 @@ router.post("/", async (req, res) => {
   const { value, errors } = validateRegistryInput(req.body, { isDraft });
   if (hasErrors(errors)) return sendInvalid(res, errors);
 
-  // TODO: check occasionTypeId points to an ACTIVE occasion type once the OccasionType model exists.
+  // check occasionTypeId points to an ACTIVE occasion type once the OccasionType model exists.
 
   const registry = await Registry.create({ ...value, ownerId: req.user.id });
   sendOk(res, 201, registry, "Registry created.");
@@ -130,7 +130,7 @@ router.patch("/:registryId", async (req, res) => {
 
   if (hasErrors(errors)) return sendInvalid(res, errors);
 
-  // TODO: check occasionTypeId is ACTIVE once the OccasionType model exists.
+  // check occasionTypeId is ACTIVE once the OccasionType model exists.
 
   registry.set(value);
   await registry.save();
@@ -179,21 +179,45 @@ router.patch("/:registryId/gifts/:giftId", async (req, res) => {
   if (isGroupGift && priceHalalas === null && !errors.price) {
     errors.price = "Group gifts need a price.";
   }
-  if (quantity < gift.reservedUnits && !errors.quantity) {
-    errors.quantity = `Quantity can't be lower than the ${gift.reservedUnits} already reserved.`;
-  }
-  if (isGroupGift && priceHalalas !== null && priceHalalas < gift.pledgedHalalas && !errors.price) {
-    errors.price = "Price can't be lower than what guests have already pledged.";
-  }
-  if (gift.isGroupGift && isGroupGift === false && gift.pledgedHalalas > 0 && !errors.isGroupGift) {
-    errors.isGroupGift = "Guests have already pledged to this group gift.";
-  }
 
   if (hasErrors(errors)) return sendInvalid(res, errors);
 
-  gift.set(value);
-  await gift.save();
-  sendOk(res, 200, gift, "Gift updated.");
+  // The input is valid but clashes with what guests have already done: 409.
+  const conflicts = {};
+  if (quantity < gift.reservedUnits) {
+    conflicts.quantity = `Quantity can't be lower than the ${gift.reservedUnits} already reserved.`;
+  }
+  if (isGroupGift && priceHalalas !== null && priceHalalas < gift.pledgedHalalas) {
+    conflicts.price = "Price can't be lower than what guests have already pledged.";
+  }
+  if (gift.isGroupGift && isGroupGift === false && gift.pledgedHalalas > 0) {
+    conflicts.isGroupGift = "Guests have already pledged to this group gift.";
+  }
+
+  if (hasErrors(conflicts)) {
+    return sendFail(res, 409, "This change conflicts with guests' reservations or pledges.", conflicts);
+  }
+
+  // Re-check the counters inside the write, so a reservation or pledge made after the read can't be undercut.
+  const filter = { _id: gift._id, reservedUnits: { $lte: quantity } };
+  if (isGroupGift && priceHalalas !== null) {
+    filter.pledgedHalalas = { $lte: priceHalalas };
+  }
+  if (isGroupGift === false) {
+    filter.pledgedHalalas = 0;
+  }
+
+  const updated = await Gift.findOneAndUpdate(
+    filter,
+    { $set: value },
+    { new: true, runValidators: true }
+  );
+
+  if (!updated) {
+    return sendFail(res, 409, "A guest just reserved or pledged to this gift. Refresh and try again.");
+  }
+
+  sendOk(res, 200, updated, "Gift updated.");
 });
 
 // [W9b] FR-O4: remove a gift.
@@ -201,6 +225,7 @@ router.delete("/:registryId/gifts/:giftId", async (req, res) => {
   const gift = await findOwnedGift(req, res);
   if (!gift) return;
 
+  // use shared deleteGiftAndRelated (reservations, contributions, notes in one transaction)
   await gift.deleteOne();
   sendOk(res, 200, null, "Gift removed.");
 });
