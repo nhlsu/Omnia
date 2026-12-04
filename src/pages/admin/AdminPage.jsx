@@ -335,12 +335,7 @@ useEffect(() => {
         setStoresResult({ rows: [], loading: false, error: error.message });
       }
     }
-  }const [settingsTab, setSettingsTab] = useState("stores");
-  const [storesResult, setStoresResult] = useState({
-  rows: [],
-  loading: false,
-  error: "",
-});
+ }
 
   loadStores();
   return () => controller.abort();
