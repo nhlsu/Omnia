@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 import { toAdminUserDetails } from "./adminUserDetails.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 
 export async function getAdminUserDetails(userId) {
   const users = mongoose.connection.collection("users");
