@@ -62,19 +62,43 @@ test("ignores ownerId and isHidden sent in the body", async () => {
 });
 
 test("rejects a name that is too short (400)", async () => {
-  // TODO: check 400 and errors.name
+  const res = await createRegistry(OWNER_A, { name: "Hi" });
+
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.name);
 });
 
 test("rejects a past date (400)", async () => {
-  // TODO
+  const res = await createRegistry(OWNER_A, { name: "My Birthday", date: "2020-01-01" });
+
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.date);
 });
 
 test("refuses to publish without an occasion (400)", async () => {
-  // TODO: create a draft, then PATCH { status: "published" } → 400 and errors.occasionTypeId
+  const created = await createRegistry(OWNER_A, { name: "My Birthday" });
+  const id = created.body.data.id;
+
+  const res = await request(app)
+    .patch(`/api/registries/${id}`)
+    .set("X-Owner-Id", OWNER_A)
+    .send({ status: "published" });
+
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.occasionTypeId);
 });
 
 test("publishes once an occasion is set (200)", async () => {
-  // TODO: PATCH { status: "published", occasionTypeId: OCCASION } → 200 and data.status
+  const created = await createRegistry(OWNER_A, { name: "My Birthday" });
+  const id = created.body.data.id;
+
+  const res = await request(app)
+    .patch(`/api/registries/${id}`)
+    .set("X-Owner-Id", OWNER_A)
+    .send({ status: "published", occasionTypeId: OCCASION });
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.status, "published");
 });
 
 test("lists only the owner's own registries", async () => {
