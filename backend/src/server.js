@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import dns from "node:dns";
+import adminRoutes from "./routes/adminRoutes.js";
 
 dotenv.config({
   path: new URL("../.env", import.meta.url),
@@ -32,6 +33,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.use("/api/admin", adminRoutes);
 // Unknown routes.
 app.use((req, res) => {
   res.status(404).json({ message: "Route not found" });
