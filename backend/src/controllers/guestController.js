@@ -50,3 +50,39 @@ function toPublicGift(gift) {
 function wishlistUnavailable(res) {
   return res.status(404).json({ success: false, message: "This wishlist isn't available." });
 }
+
+// STEP 4: GET /api/public/registries/:registryId (W12)
+export async function getPublicWishlist(req, res) {
+  // the :registryId part of the URL
+  const found = await findOpenRegistry(req.params.registryId);
+
+  if (!found) {
+    return wishlistUnavailable(res);
+  }
+
+  const { registry, owner } = found;
+
+  // load the gifts and the occasion name at the same time
+  const [gifts, occasion] = await Promise.all([
+    model("Gift").find({ registryId: registry._id }).sort({ createdAt: 1 }).lean(),
+    model("OccasionType").findById(registry.occasionTypeId).lean(),
+  ]);
+
+  // STEP 5: same shape as Phase 4 getGuestWishlist, so the W12 page barely changes.
+  // No ownerId and no owner email (NFR9).
+  res.json({
+    success: true,
+    data: {
+      registry: {
+        id: registry._id,
+        name: registry.name,
+        date: registry.date,
+        note: registry.note,
+        visibility: registry.visibility,
+      },
+      occasionName: occasion ? occasion.name : "",
+      ownerName: owner.name.split(" ")[0],
+      gifts: gifts.map(toPublicGift),
+    },
+  });
+}
