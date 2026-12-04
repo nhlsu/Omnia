@@ -1,8 +1,5 @@
-// Registry (wishlist) schema — owned by Nadiah (Registry Owner section).
-// Collection name: "registries"  (team agreement)
-// Used by: Shahad (guest view), Elham (admin hide/restore, stats).
-//
 // FR-O1 create, FR-O6 share, FR-O7 visibility, FR-D5 hide/restore.
+// FR-O6: the share link uses the registry _id (a UUID is unique), e.g. /wishlist/:registryId.
 
 import mongoose from "mongoose";
 import { randomUUID } from "crypto";
@@ -73,17 +70,7 @@ const registrySchema = new mongoose.Schema(
       default: "draft",
     },
 
-    // FR-O6: the unique part of the share link, e.g. "elham-birthday" or "elham-birthday-4f2a"
-    // TODO (settle with Shahad): her guest routes currently open wishlists by registryId.
-    // FR-O6 wants a readable link (omnia.app/w/elham-birthday), so guest lookup should use this.
-    shareToken: {
-      type: String,
-      required: true,
-      trim: true,
-      unique: true, // unique also creates the index (adding index: true would duplicate it)
-    },
-
-    // FR-D5 — set ONLY by Elham's admin routes. The owner can never change these.
+    // FR-D5 — set ONLY by admin routes. The owner can never change these.
     isHidden: { type: Boolean, default: false },
     hiddenReason: { type: String, default: "" },
   },
