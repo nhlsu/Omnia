@@ -114,3 +114,29 @@ export async function getPublicGift(req, res) {
     },
   });
 }
+
+// STEP 7: reserve units ATOMICALLY (NFR4). The check and the update happen in ONE database
+// operation, so two guests can never take the same last unit.
+// Returns the updated gift, or null if there aren't enough units (or a group gift started).
+async function claimGiftUnits(giftId, units) {
+  return model("Gift").findOneAndUpdate(
+    // condition: this gift, no group gift pledges, AND reservedUnits + units <= quantity
+    {
+      _id: giftId,
+      pledgedHalalas: 0,
+      $expr: { $lte: [{ $add: ["$reservedUnits", units] }, "$quantity"] },
+    },
+    // change: add the units to the counter
+    { $inc: { reservedUnits: units } },
+    // return the gift AFTER the change (not before)
+    { returnDocument: "after" }
+  ).lean();
+}
+
+// STEP 8: give units back (failed save, or cancel G5). Never lets the counter go below 0.
+async function releaseGiftUnits(giftId, units) {
+  await model("Gift").updateOne(
+    { _id: giftId, reservedUnits: { $gte: units } },
+    { $inc: { reservedUnits: -units } }
+  );
+}
