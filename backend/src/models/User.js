@@ -48,6 +48,21 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
 
+    // Reason for account suspension
+    suspensionReason: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 200,
+    },
+
+// Version used to invalidate authentication tokens
+    tokenVersion: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
+
     // Track unsuccessful login attempts
     failedAttempts: {
       type: Number,
