@@ -4,6 +4,10 @@ import {
   AdminUserStatusInputError,
   parseAdminUserStatusInput,
 } from "../src/adminUserStatusInput.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
+
 
 test("trims the suspension reason", () => {
   const result = parseAdminUserStatusInput({
