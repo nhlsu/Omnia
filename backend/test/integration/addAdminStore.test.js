@@ -4,6 +4,9 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import SupportedStore from "../../src/models/SupportedStore.js";
 import { addAdminStore, AdminStoreConflictError } from "../../src/addAdminStore.js";
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 
 let mongo;
 
@@ -53,4 +56,101 @@ test("rejects a duplicate domain after normalization", async () => {
     }),
     AdminStoreConflictError
   );
+});
+
+test("adding a store requires login", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/admin", adminRoutes);
+
+  await request(app)
+    .post("/api/admin/stores")
+    .send({ name: "Guest shop", domain: "guest-shop.com" })
+    .expect(401);
+
+  assert.equal(await SupportedStore.countDocuments({ domain: "guest-shop.com" }), 0);
+});
+
+test("admin gets 201 for a new store, 409 for a duplicate and 400 for invalid input", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    req.user = { id: "admin-1", role: "admin", status: "active" };
+    next();
+  });
+  app.use("/api/admin", adminRoutes);
+
+  const path = "/api/admin/stores";
+  const created = await request(app)
+    .post(path)
+    .send({ name: "  Noon  ", domain: "https://www.NOON.com/" })
+    .expect(201);
+
+  assert.equal(created.body.success, true);
+  assert.equal(typeof created.body.data.id, "string");
+  assert.equal(created.body.data.name, "Noon");
+  assert.equal(created.body.data.domain, "noon.com");
+  assert.equal(created.body.data.isActive, true);
+
+  const duplicate = await request(app)
+    .post(path)
+    .send({ name: "Another shop", domain: "noon.com" })
+    .expect(409);
+
+  assert.equal(duplicate.body.success, false);
+  assert.equal(duplicate.body.message, "This store name or domain already exists.");
+
+  const invalid = await request(app)
+    .post(path)
+    .send({ name: "Invalid shop", domain: "not a domain" })
+    .expect(400);
+
+  assert.equal(invalid.body.success, false);
+  assert.equal(await SupportedStore.countDocuments({ domain: "noon.com" }), 1);
+});
+
+test("admin can list active and inactive stores in alphabetical order", async () => {
+  const inactive = await SupportedStore.create({
+    name: "alpha shop",
+    domain: "alpha-shop.example",
+    isActive: false,
+  });
+
+  const active = await SupportedStore.create({
+    name: "Beta shop",
+    domain: "beta-shop.example",
+    isActive: true,
+  });
+
+  const app = express();
+  app.use((req, res, next) => {
+    req.user = { id: "admin-1", role: "admin", status: "active" };
+    next();
+  });
+  app.use("/api/admin", adminRoutes);
+
+  const response = await request(app)
+    .get("/api/admin/stores")
+    .expect(200);
+
+  assert.equal(response.body.success, true);
+
+  const testStores = response.body.data.filter(
+    (store) => store.id === inactive.id || store.id === active.id
+  );
+
+  assert.deepEqual(testStores, [
+    {
+      id: inactive.id,
+      name: "alpha shop",
+      domain: "alpha-shop.example",
+      isActive: false,
+    },
+    {
+      id: active.id,
+      name: "Beta shop",
+      domain: "beta-shop.example",
+      isActive: true,
+    },
+  ]);
 });

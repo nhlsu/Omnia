@@ -16,6 +16,9 @@ import {
   decideAdminReport,
 } from "../decideAdminReport.js";
 import { restoreAdminRegistry } from "../restoreAdminRegistry.js";
+import { AdminStoreInputError } from "../adminStoreInput.js";
+import { addAdminStore, AdminStoreConflictError } from "../addAdminStore.js";
+import SupportedStore from "../models/SupportedStore.js";
 
 
 const adminRoutes = Router();
@@ -155,6 +158,48 @@ adminRoutes.patch("/registries/:id/restore", async (req, res, next) => {
 
     return res.json({ success: true, data: registry });
   } catch (error) {
+    return next(error);
+  }
+});
+
+// List all supported stores for the admin settings page.
+adminRoutes.get("/stores", async (req, res, next) => {
+  try {
+    const stores = await SupportedStore.find(
+      {},
+      { name: 1, domain: 1, isActive: 1 }
+    )
+      .collation({ locale: "en", strength: 2 })
+      .sort({ name: 1 })
+      .lean();
+
+    const data = stores.map((store) => ({
+      id: store._id,
+      name: store.name,
+      domain: store.domain,
+      isActive: store.isActive,
+    }));
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Add a supported store.
+adminRoutes.post("/stores", async (req, res, next) => {
+  try {
+    const store = await addAdminStore(req.body);
+    return res.status(201).json({ success: true, data: store });
+  } catch (error) {
+    if (error instanceof AdminStoreInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminStoreConflictError) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
+
     return next(error);
   }
 });
