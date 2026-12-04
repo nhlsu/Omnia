@@ -60,6 +60,12 @@ assert.deepEqual(response.body, {
     },
   ],
 });
+const invalidPage = await request(app)
+  .get("/api/admin/users")
+  .query({ page: "0" })
+  .expect(400);
+
+assert.equal(invalidPage.body.message, "page must be a positive integer");
   } finally {
     try {
       await mongoose.disconnect();
