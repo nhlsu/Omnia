@@ -351,20 +351,33 @@ function AdminModal({ modal, onClose, onSuspend, onReactivate, onReportDecision,
   const user = modal.user;
   const report = modal.report;
 
-  function submit(event) {
-    event.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      if (modal.type === "suspend") onSuspend(user.id, reason);
-      else if (modal.type === "reactivate") onReactivate(user.id);
-      else if (modal.type === "report-action") onReportDecision(report, "resolved", modal.action, reason);
-      else if (modal.type === "dismiss") onReportDecision(report, "dismissed", "", reason);
-      else if (modal.type === "store") onStore({ name, domain });
-      else if (modal.type === "occasion") onOccasion({ name });
-    } catch (submissionError) { setError(submissionError.message); }
+  async function submit(event) {
+  event.preventDefault();
+  if (busy) return;
+
+  setError("");
+  setBusy(true);
+
+  try {
+    if (modal.type === "suspend") {
+      await onSuspend(user.id, reason);
+    } else if (modal.type === "reactivate") {
+      await onReactivate(user.id);
+    } else if (modal.type === "report-action") {
+      onReportDecision(report, "resolved", modal.action, reason);
+    } else if (modal.type === "dismiss") {
+      onReportDecision(report, "dismissed", "", reason);
+    } else if (modal.type === "store") {
+      onStore({ name, domain });
+    } else if (modal.type === "occasion") {
+      onOccasion({ name });
+    }
+  } catch (submissionError) {
+    setError(submissionError.message);
+  } finally {
     setBusy(false);
   }
+}
 
   const isDataForm = modal.type === "store" || modal.type === "occasion";
   const title = modal.type === "suspend" ? "Suspend account?" : modal.type === "reactivate" ? "Reactivate account?" : modal.type === "report-action" ? (modal.action === "hide" ? "Hide wishlist" : "Remove gift item") : modal.type === "dismiss" ? "Dismiss report?" : modal.type === "store" ? (modal.mode === "add" ? "Add a store" : "Edit store") : (modal.mode === "add" ? "Add an occasion type" : "Rename occasion type");
