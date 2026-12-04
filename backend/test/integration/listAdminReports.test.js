@@ -77,3 +77,49 @@ test("lists resolved and dismissed reports and keeps deleted content names", asy
 test("rejects an unknown report filter", async () => {
   await assert.rejects(() => listAdminReports("Other"), AdminReportFilterError);
 });
+
+test("reports endpoint requires login", async () => {
+  const app = express();
+  app.use("/api/admin", adminRoutes);
+
+  await request(app)
+    .get("/api/admin/reports")
+    .expect(401);
+});
+
+test("admin can list open and closed reports and gets 400 for an invalid filter", async () => {
+  const app = express();
+
+  // Simulate a signed-in admin in this test.
+  app.use((req, res, next) => {
+    req.user = { id: "test-admin", role: "admin", status: "active" };
+    next();
+  });
+
+  app.use("/api/admin", adminRoutes);
+
+  const open = await request(app)
+    .get("/api/admin/reports")
+    .expect(200);
+
+  assert.equal(open.body.success, true);
+  assert.deepEqual(open.body.data.map((report) => report.id), ["r2", "r1"]);
+
+  const closed = await request(app)
+    .get("/api/admin/reports")
+    .query({ filter: "Closed" })
+    .expect(200);
+
+  assert.equal(closed.body.success, true);
+  assert.deepEqual(closed.body.data.map((report) => report.id), ["r3", "r4"]);
+
+  const invalid = await request(app)
+    .get("/api/admin/reports")
+    .query({ filter: "Other" })
+    .expect(400);
+
+  assert.deepEqual(invalid.body, {
+    success: false,
+    message: "Report filter must be Open or Closed.",
+  });
+});
