@@ -1,6 +1,7 @@
-import { useState } from "react";                                         
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getGuestWishlist, VISIBILITY } from "../../AppContext.jsx";      
+import { VISIBILITY } from "../../AppContext.jsx";
+import { getGuestWishlist } from "../../api/guestApi.js";   
 import GuestHeader from "../../components/guest/GuestHeader.jsx";
 import WishlistUnavailable from "../../components/guest/WishlistUnavailable.jsx";
 import GiftCard from "../../components/guest/GiftCard.jsx";
@@ -23,19 +24,68 @@ function GuestWishlistPage() {
   const { registryId } = useParams();
   const [isReportOpen, setIsReportOpen] = useState(false);               
 
-  let wishlist;
-  try {
-    wishlist = getGuestWishlist(registryId);
-  } catch {
-    wishlist = null;
+  const [wishlist, setWishlist] = useState(null);
+  const [status, setStatus] = useState("loading");   // "loading" | "ready" | "unavailable" | "error"
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // Ask the server for the wishlist after the page shows, and again if the link changes
+  useEffect(() => {
+    let isCurrent = true;   // false once the guest leaves this page
+
+    getGuestWishlist(registryId)
+      .then((data) => {
+        if (!isCurrent) return;
+        setWishlist(data);
+        setStatus("ready");
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+
+        // 404 = the wishlist can't be opened -> W12b. Anything else (server off...) -> show the message
+        if (error.status === 404) {
+          setStatus("unavailable");
+        } else {
+          setErrorMessage(error.message);
+          setStatus("error");
+        }
+      });
+
+    // runs when the guest leaves the page
+    return () => {
+      isCurrent = false;
+    };
+  }, [registryId]);
+
+  // Waiting for the server (NFR11: loading states)
+  if (status === "loading") {
+    return (
+      <div className="guest-page">
+        <GuestHeader />
+        <main className="guest-wishlist">
+          <p className="guest-wishlist__empty" role="status">Loading wishlist…</p>
+        </main>
+      </div>
+    );
   }
 
-  // W12b: stop here if the wishlist isn't available
-  if (!wishlist) {
+  // W12b: private, draft, hidden, deleted, or suspended owner
+  if (status === "unavailable") {
     return (
       <div className="guest-page">
         <GuestHeader />
         <WishlistUnavailable />
+      </div>
+    );
+  }
+
+  // e.g. "Can't reach the server. Check your connection and try again."
+  if (status === "error") {
+    return (
+      <div className="guest-page">
+        <GuestHeader />
+        <main className="guest-wishlist">
+          <p className="guest-error" role="alert">{errorMessage}</p>
+        </main>
       </div>
     );
   }
