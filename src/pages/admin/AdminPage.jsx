@@ -109,6 +109,21 @@ async function fetchAdminStores(signal) {
   return result.data;
 }
 
+async function fetchAdminOccasionTypes(signal) {
+  const response = await fetch("/api/admin/occasion-types", {
+    credentials: "same-origin",
+    signal,
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not load occasion types.");
+  }
+
+  const result = await response.json();
+  return result.data;
+}
+
 
 export default function AdminPage() {
 
@@ -149,6 +164,12 @@ export default function AdminPage() {
   });
   const [settingsTab, setSettingsTab] = useState("stores");
   const [storesRevision, setStoresRevision] = useState(0);
+  const [occasionsRevision, setOccasionsRevision] = useState(0);
+  const [occasionsResult, setOccasionsResult] = useState({
+  rows: [],
+  loading: false,
+  error: "",
+});
   const [storesResult, setStoresResult] = useState({
   rows: [],
   loading: false,
@@ -304,6 +325,29 @@ useEffect(() => {
   loadStores();
   return () => controller.abort();
 }, [page, settingsTab, storesRevision]);
+useEffect(() => {
+  if (page !== "settings" || settingsTab !== "occasions") return;
+
+  const controller = new AbortController();
+  setOccasionsResult({ rows: [], loading: true, error: "" });
+
+  async function loadOccasions() {
+    try {
+      const rows = await fetchAdminOccasionTypes(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setOccasionsResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setOccasionsResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadOccasions();
+ return () => controller.abort();
+}, [page, settingsTab, occasionsRevision]);
 
 
   useEffect(() => {
@@ -551,9 +595,31 @@ function reactivateUser(userId) {
   }
 }
 
-  function toggleOccasion(occasion) {
-    perform(() => commit(updateOccasionType(data, occasion.id, { isActive: !occasion.isActive }), occasion.isActive ? "Occasion type deactivated." : "Occasion type activated."));
+  async function toggleOccasion(occasion) {
+  const isActive = !occasion.isActive;
+
+  try {
+    const response = await fetch(
+      `/api/admin/occasion-types/${encodeURIComponent(occasion.id)}`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      }
+    );
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.message || "Could not update the occasion status.");
+    }
+
+    setOccasionsRevision((current) => current + 1);
+    notify(isActive ? "Occasion type activated." : "Occasion type deactivated.");
+  } catch (error) {
+    notify(error.message || "Could not update the occasion status.");
   }
+}
 
   return (
     <div className="om-app">
@@ -712,7 +778,7 @@ function reactivateUser(userId) {
     </section>
   )
 )}
-          {page === "settings" && <SettingsPage data={data} storesResult={storesResult} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
+          {page === "settings" && <SettingsPage data={data} storesResult={storesResult} occasionsResult={occasionsResult} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
         </div>
       </main>
 
@@ -973,8 +1039,8 @@ function ReportDetails({ report, onBack, onResolve, onDismiss, onRestore }) {
   );
 }
 
-function SettingsPage({ data, storesResult, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
-  const countsByOccasion = data.registries.reduce((counts, registry) => { counts[registry.occasionTypeId] = (counts[registry.occasionTypeId] || 0) + 1; return counts; }, {});
+function SettingsPage({ data, storesResult, occasionsResult, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
+
   return <>
     <PageHeading eyebrow="PLATFORM CONFIGURATION" title="Settings" description="Manage the supported stores and occasion options." />
     <section className="om-panel om-settings-panel">
@@ -991,7 +1057,14 @@ function SettingsPage({ data, storesResult, tab, onTab, onAdd, onEdit, onToggleS
         <div className="om-setting-list">{storesResult.rows.map((store) => <div className="om-setting-row" key={store.id}><span className="om-square-icon"><Store size={16} /></span><span className="om-setting-info"><b>{store.name}</b><small>{store.domain}</small></span><span className={`om-status ${store.isActive ? "active" : "inactive"}`}>{store.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("store", store)}>Edit</button><button className="om-kebab" aria-label={`Toggle ${store.name} status`} onClick={() => onToggleStore(store)}>{store.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
       </> : <>
         <div className="om-settings-intro"><div><h2>Occasion types</h2><p>Types available when owners create a wishlist.</p></div><button className="om-button primary" onClick={() => onAdd("occasion")}><Plus size={14} /> <span>Add a type</span></button></div>
-        <div className="om-setting-list">{data.occasionTypes.map((occasion) => <div className="om-setting-row" key={occasion.id}><span className="om-square-icon"><PartyPopper size={16} /></span><span className="om-setting-info"><b>{occasion.name}</b><small>{countsByOccasion[occasion.id] || 0} wishlists</small></span><span className={`om-status ${occasion.isActive ? "active" : "inactive"}`}>{occasion.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("occasion", occasion)}>Rename</button><button className="om-kebab" aria-label={`Toggle ${occasion.name} status`} onClick={() => onToggleOccasion(occasion)}>{occasion.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
+        {occasionsResult.loading && <p role="status">Loading occasion types…</p>}
+{occasionsResult.error && (
+  <p className="om-form-error" role="alert">{occasionsResult.error}</p>
+)}
+{!occasionsResult.loading && !occasionsResult.error && occasionsResult.rows.length === 0 && (
+  <p>No occasion types yet.</p>
+)}
+        <div className="om-setting-list">{occasionsResult.rows.map((occasion) => <div className="om-setting-row" key={occasion.id}><span className="om-square-icon"><PartyPopper size={16} /></span><span className="om-setting-info"><b>{occasion.name}</b><small>{countsByOccasion[occasion.id] || 0} wishlists</small></span><span className={`om-status ${occasion.isActive ? "active" : "inactive"}`}>{occasion.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("occasion", occasion)}>Rename</button><button className="om-kebab" aria-label={`Toggle ${occasion.name} status`} onClick={() => onToggleOccasion(occasion)}>{occasion.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
       </>}
       <div className="om-info-banner settings-note"><span>ⓘ</span><div><b>Changes apply immediately</b><small>Inactive stores and occasion types are hidden from owner forms. Existing wishlists keep their occasion type.</small></div></div>
     </section>
@@ -1028,7 +1101,7 @@ function AdminModal({ modal, onClose, onSuspend, onReactivate, onReportDecision,
     } else if (modal.type === "store") {
     await onStore({ name, domain });
     } else if (modal.type === "occasion") {
-      onOccasion({ name });
+      await onOccasion({ name });
     }
   } catch (submissionError) {
     setError(submissionError.message);

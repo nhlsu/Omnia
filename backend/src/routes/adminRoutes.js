@@ -25,6 +25,8 @@ import {
   addAdminOccasionType,
   AdminOccasionTypeConflictError,
 } from "../addAdminOccasionType.js";
+import OccasionType from "../models/OccasionType.js";
+import { updateAdminOccasionType } from "../updateAdminOccasionType.js";
 
 
 const adminRoutes = Router();
@@ -236,11 +238,67 @@ adminRoutes.patch("/stores/:id", async (req, res, next) => {
   }
 });
 
+// List occasion types with the number of wishlists using each type.
+adminRoutes.get("/occasion-types", async (req, res, next) => {
+  try {
+    const registries = OccasionType.db.collection("registries");
+
+    const [occasions, counts] = await Promise.all([
+      OccasionType.find({}, { name: 1, isActive: 1 })
+        .collation({ locale: "en", strength: 2 })
+        .sort({ name: 1 })
+        .lean(),
+      registries.aggregate([
+        { $group: { _id: "$occasionTypeId", count: { $sum: 1 } } },
+      ]).toArray(),
+    ]);
+
+    const countsById = new Map(counts.map((item) => [item._id, item.count]));
+
+    const data = occasions.map((occasion) => ({
+      id: occasion._id,
+      name: occasion.name,
+      isActive: occasion.isActive,
+      wishlistCount: countsById.get(occasion._id) ?? 0,
+    }));
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // Add an occasion type.
 adminRoutes.post("/occasion-types", async (req, res, next) => {
   try {
     const occasion = await addAdminOccasionType(req.body);
     return res.status(201).json({ success: true, data: occasion });
+  } catch (error) {
+    if (error instanceof AdminOccasionTypeInputError) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    if (error instanceof AdminOccasionTypeConflictError) {
+      return res.status(409).json({ success: false, message: error.message });
+    }
+
+    return next(error);
+  }
+});
+
+// Rename an occasion type or change its active status.
+adminRoutes.patch("/occasion-types/:id", async (req, res, next) => {
+  try {
+    const occasion = await updateAdminOccasionType(req.params.id, req.body);
+
+    if (!occasion) {
+      return res.status(404).json({
+        success: false,
+        message: "Occasion type not found",
+      });
+    }
+
+    return res.json({ success: true, data: occasion });
   } catch (error) {
     if (error instanceof AdminOccasionTypeInputError) {
       return res.status(400).json({ success: false, message: error.message });
