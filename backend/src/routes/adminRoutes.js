@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAdmin } from "../requireAdmin.js";
+import { AdminUserQueryError } from "../adminUserListQuery.js";
 import { listAdminUsers } from "../listAdminUsers.js";
 import { getAdminUserDetails } from "../getAdminUserDetails.js";
 
@@ -9,9 +10,20 @@ const adminRoutes = Router();
 adminRoutes.use(requireAdmin);
 
 // Get the list of users.
-adminRoutes.get("/users", async (req, res) => {
-  const users = await listAdminUsers(req.query);
-  return res.json({ success: true, data: users });
+adminRoutes.get("/users", async (req, res, next) => {
+  try {
+    const users = await listAdminUsers(req.query);
+    return res.json({ success: true, data: users });
+  } catch (error) {
+    if (error instanceof AdminUserQueryError) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return next(error);
+  }
 });
 
 // Get details for one user.
