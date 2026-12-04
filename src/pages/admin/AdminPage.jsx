@@ -26,6 +26,28 @@ function FlagIcon(props) { return <ShieldAlert {...props} />; }
 function Icon({ icon: IconComponent }) { return <span className="om-icon" aria-hidden="true"><IconComponent size={18} strokeWidth={1.9} /></span>; }
 function formatDate(value) { if (!value || Number.isNaN(Date.parse(value))) return "—"; return new Date(value).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }); }
 
+async function fetchAdminUsers(search, page, signal) {
+  const query = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    limit: "20",
+  });
+
+  const response = await fetch(`/api/admin/users?${query}`, {
+    credentials: "same-origin",
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load users.");
+  }
+
+  return result.data;
+}
+
+
 export default function AdminPage() {
 
   const navigate = useNavigate();
@@ -39,6 +61,12 @@ export default function AdminPage() {
   const [data, setData] = useState(loadAdminData);
   const [page, setPage] = useState("dashboard");
   const [userQuery, setUserQuery] = useState("");
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersResult, setUsersResult] = useState({
+    rows: [],
+    loading: false,
+    error: "",
+  });
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [reportFilter, setReportFilter] = useState("Open");
   const [selectedReportId, setSelectedReportId] = useState(null);
@@ -47,6 +75,29 @@ export default function AdminPage() {
   const [toast, setToast] = useState("");
 
   const toastTimer = useRef(null);
+  useEffect(() => {
+  if (page !== "users") return;
+
+  const controller = new AbortController();
+  setUsersResult({ rows: [], loading: true, error: "" });
+
+  async function loadUsers() {
+    try {
+      const rows = await fetchAdminUsers(userQuery, usersPage, controller.signal);
+
+      if (!controller.signal.aborted) {
+        setUsersResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setUsersResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadUsers();
+  return () => controller.abort();
+}, [page, userQuery, usersPage]);
 
   useEffect(() => {
     let active = true;
@@ -87,10 +138,16 @@ export default function AdminPage() {
     { label: "Open reports", value: openReports.toLocaleString(), icon: ShieldAlert, tone: "purple", action: () => { setReportFilter("Open"); setSelectedReportId(null); setPage("reports"); } },
   ];
 
-  const filteredUsers = useMemo(() => {
-    const q = userQuery.trim().toLowerCase();
-    return data.users.filter((user) => `${user.name} ${user.email}`.toLowerCase().includes(q));
-  }, [data.users, userQuery]);
+  const listUsers = usersResult.rows.map((user) => ({
+  ...user,
+  status: user.status === "suspended" ? "Suspended" : "Active",
+}));
+
+function changeUserQuery(value) {
+  setUserQuery(value);
+  setUsersPage(1);
+}
+
 
   // Only administrators may open the admin pages. Typing /admin is not enough:
   // logged out → login page; logged in but not an admin → owner Home.
@@ -265,7 +322,14 @@ function reactivateUser(userId) {
           {page === "dashboard" && <Dashboard data={data} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
           {page === "users" && (selectedUser
             ? <UserDetails user={selectedUser} onBack={() => setSelectedUserId(null)} onSuspend={() => setModal({ type: "suspend", user: selectedUser })} onReactivate={() => setModal({ type: "reactivate", user: selectedUser })} />
-            : <UsersPage users={filteredUsers} query={userQuery} onQuery={setUserQuery} onSelect={(id) => setSelectedUserId(id)} />)}
+            : <UsersPage
+                users={listUsers}
+                query={userQuery}
+                onQuery={changeUserQuery}
+                onSelect={setSelectedUserId}
+                loading={usersResult.loading}
+                error={usersResult.error}
+              />)}
           {page === "reports" && (selectedReport
             ? <ReportDetails report={selectedReport} data={data} onBack={() => setSelectedReportId(null)} onResolve={(action) => setModal({ type: "report-action", report: selectedReport, action })} onDismiss={() => setModal({ type: "dismiss", report: selectedReport })} onRestore={restoreRegistry} />
             : <ReportsPage reports={visibleReports} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
