@@ -79,6 +79,21 @@ async function fetchAdminReports(filter, signal) {
   return result.data;
 }
 
+async function fetchAdminReportDetails(reportId, signal) {
+  const response = await fetch(
+    `/api/admin/reports/${encodeURIComponent(reportId)}`,
+    { credentials: "same-origin", signal }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load report details.");
+  }
+
+  return result.data;
+}
+
 
 export default function AdminPage() {
 
@@ -112,6 +127,11 @@ export default function AdminPage() {
   error: "",
   });
   const [selectedReportId, setSelectedReportId] = useState(null);
+  const [reportDetailsResult, setReportDetailsResult] = useState({
+  id: null,
+  report: null,
+  error: "",
+  });
   const [settingsTab, setSettingsTab] = useState("stores");
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState("");
@@ -200,6 +220,40 @@ useEffect(() => {
   return () => controller.abort();
 }, [page, reportFilter]);
 
+
+useEffect(() => {
+  if (page !== "reports" || selectedReportId === null) return;
+
+  const controller = new AbortController();
+
+  async function loadReportDetails() {
+    try {
+      const report = await fetchAdminReportDetails(
+        selectedReportId,
+        controller.signal
+      );
+
+      if (!controller.signal.aborted) {
+        setReportDetailsResult({ id: selectedReportId, report, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setReportDetailsResult({
+          id: selectedReportId,
+          report: null,
+          error: error.message,
+        });
+      }
+    }
+  }
+
+  setReportDetailsResult({ id: selectedReportId, report: null, error: "" });
+  loadReportDetails();
+
+  return () => controller.abort();
+}, [page, selectedReportId]);
+
+
   useEffect(() => {
     let active = true;
     const refresh = () => queueMicrotask(() => {
@@ -267,7 +321,10 @@ function changeUserQuery(value) {
   const visibleReports = data.reports
     .filter((report) => reportFilter === "Open" ? report.status === "Open" : report.status === "Closed")
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const selectedReport = data.reports.find((report) => report.id === selectedReportId);
+  const selectedReportDetails =
+  reportDetailsResult.id === selectedReportId ? reportDetailsResult : null;
+
+const selectedReport = selectedReportDetails?.report;
 
   function navTo(id) {
     setPage(id);
@@ -495,9 +552,46 @@ function reactivateUser(userId) {
     </section>
   )
 )}
-          {page === "reports" && (selectedReport
-            ? <ReportDetails report={selectedReport} data={data} onBack={() => setSelectedReportId(null)} onResolve={(action) => setModal({ type: "report-action", report: selectedReport, action })} onDismiss={() => setModal({ type: "dismiss", report: selectedReport })} onRestore={restoreRegistry} />
-            : <ReportsPage reports={reportsResult.rows} loading={reportsResult.loading} error={reportsResult.error} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
+{page === "reports" && selectedReportId === null && (
+  <ReportsPage
+    reports={reportsResult.rows}
+    loading={reportsResult.loading}
+    error={reportsResult.error}
+    filter={reportFilter}
+    onFilter={setReportFilter}
+    onSelect={setSelectedReportId}
+  />
+)}
+
+{page === "reports" && selectedReportId !== null && (
+  selectedReport ? (
+    <ReportDetails
+      report={selectedReport}
+      onBack={() => setSelectedReportId(null)}
+      onResolve={(action) =>
+        setModal({ type: "report-action", report: selectedReport, action })
+      }
+      onDismiss={() => setModal({ type: "dismiss", report: selectedReport })}
+      onRestore={restoreRegistry}
+    />
+  ) : (
+    <section className="om-panel">
+      <button
+        type="button"
+        className="om-back-button"
+        onClick={() => setSelectedReportId(null)}
+      >
+        <ArrowLeft size={14} /> Reports
+      </button>
+
+      {selectedReportDetails?.error ? (
+        <p className="om-form-error" role="alert">{selectedReportDetails.error}</p>
+      ) : (
+        <p role="status">Loading report details…</p>
+      )}
+    </section>
+  )
+)}
           {page === "settings" && <SettingsPage data={data} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
         </div>
       </main>
@@ -646,19 +740,117 @@ function ReportsPage({ reports, filter, onFilter, onSelect, loading, error }) {
   </>;
 }
 
-function ReportDetails({ report, data, onBack, onResolve, onDismiss, onRestore }) {
-  const registry = data.registries.find((item) => item.id === report.registryId);
-  const gift = data.gifts.find((item) => item.id === report.giftId);
-  return <>
-    <button className="om-back-button" onClick={onBack}><ArrowLeft size={14} /> <span>Reports</span></button>
-    <PageHeading eyebrow="REPORT REVIEW" title="Report details" description="Review the reported content and choose an action." />
-    <div className="om-report-detail-layout">
-      <section className="om-panel om-report-meta"><div className="om-panel-heading"><div><h2>Report information</h2><p>Submitted by a guest.</p></div><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span></div><Detail label="Type" value={report.type} /><Detail label="Reason" value={report.reason} /><Detail label="Reported on" value={formatDate(report.createdAt)} /><Detail label="Reported by" value={report.reporter || "Guest"} />{report.reviewedAt && <Detail label="Reviewed on" value={formatDate(report.reviewedAt)} />}</section>
-      <section className="om-panel om-reported-content"><div className="om-panel-heading"><div><h2>Reported content</h2><p>Context for the moderation decision.</p></div></div><div className="om-content-card"><span className="om-content-symbol">{report.type === "Wishlist" ? <ClipboardList size={18} /> : <Gift size={18} />}</span><div><b>{report.reportedContent}</b><small>{registry ? `Owned by ${registry.ownerName} · ${registry.visibility}` : "Reported gift item"}</small>{gift && <small>SAR {gift.price}</small>}</div></div>{report.status === "Open" ? <div className="om-decision-area"><h3>Decision</h3><button className="om-button danger full" onClick={() => onResolve(report.type === "Wishlist" ? "hide" : "remove")}>{report.type === "Wishlist" ? "Resolve: hide wishlist" : "Resolve: remove gift item"}</button><button className="om-button quiet full" onClick={onDismiss}>Dismiss report</button></div> : <div className="om-decision-result"><span><Check size={15} /></span><div><b>{report.decision === "dismissed" ? "Report dismissed" : "Report resolved"}</b><small>{report.action === "hide" ? "Wishlist hidden" : report.action === "remove" ? "Gift item removed" : "No content action taken"}{report.reviewedBy ? ` · by ${report.reviewedBy}` : ""}</small></div></div>}
-      </section>
-      {registry?.isHidden && <section className="om-info-banner restore-banner"><span>ⓘ</span><div><b>This wishlist is hidden.</b><small>Guests cannot open it. Restore it after the issue has been resolved.</small></div><button className="om-button secondary" onClick={() => onRestore(registry.id)}>Restore wishlist</button></section>}
-    </div>
-  </>;
+function ReportDetails({ report, onBack, onResolve, onDismiss, onRestore }) {
+  const isWishlist = report.type === "Wishlist";
+  const isOpen = report.status === "Open";
+
+  return (
+    <>
+      <button className="om-back-button" onClick={onBack}>
+        <ArrowLeft size={14} /> <span>Reports</span>
+      </button>
+
+      <PageHeading
+        eyebrow="REPORT REVIEW"
+        title="Report details"
+        description="Review the reported content and choose an action."
+      />
+
+      <div className="om-report-detail-layout">
+        <section className="om-panel om-report-meta">
+          <div className="om-panel-heading">
+            <div>
+              <h2>Report information</h2>
+              <p>Submitted by a guest.</p>
+            </div>
+            <span className={`om-status ${isOpen ? "open" : "closed"}`}>
+              {report.status}
+            </span>
+          </div>
+
+          <Detail label="Type" value={report.type} />
+          <Detail label="Reason" value={report.reason} />
+          {report.details && <Detail label="Details" value={report.details} />}
+          <Detail label="Reported on" value={formatDate(report.createdAt)} />
+          <Detail label="Reported by" value={report.reporter || "Guest"} />
+          {report.reviewedAt && (
+            <Detail label="Reviewed on" value={formatDate(report.reviewedAt)} />
+          )}
+        </section>
+
+        <section className="om-panel om-reported-content">
+          <div className="om-panel-heading">
+            <div>
+              <h2>Reported content</h2>
+              <p>Context for the moderation decision.</p>
+            </div>
+          </div>
+
+          <div className="om-content-card">
+            <span className="om-content-symbol">
+              {isWishlist ? <ClipboardList size={18} /> : <Gift size={18} />}
+            </span>
+            <div>
+              <b>{report.reportedContent}</b>
+              {report.visibility && (
+                <small>Wishlist visibility: {report.visibility}</small>
+              )}
+              {!isWishlist && report.priceHalalas != null && (
+                <small>SAR {(report.priceHalalas / 100).toFixed(2)}</small>
+              )}
+            </div>
+          </div>
+
+          {isOpen ? (
+            <div className="om-decision-area">
+              <h3>Decision</h3>
+              <button
+                className="om-button danger full"
+                onClick={() => onResolve(isWishlist ? "hide" : "remove")}
+              >
+                {isWishlist ? "Resolve: hide wishlist" : "Resolve: remove gift item"}
+              </button>
+              <button className="om-button quiet full" onClick={onDismiss}>
+                Dismiss report
+              </button>
+            </div>
+          ) : (
+            <div className="om-decision-result">
+              <span><Check size={15} /></span>
+              <div>
+                <b>{report.decision === "dismissed" ? "Report dismissed" : "Report resolved"}</b>
+                <small>
+                  {report.action === "hide" ? "Wishlist hidden"
+                    : report.action === "remove" ? "Gift item removed"
+                    : "No content action taken"}
+                  {report.reviewedBy && ` · by ${report.reviewedBy}`}
+                </small>
+                {report.decisionNote && (
+                  <Detail label="Decision note" value={report.decisionNote} />
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {report.isHidden && report.registryId && (
+          <section className="om-info-banner restore-banner">
+            <span>ⓘ</span>
+            <div>
+              <b>This wishlist is hidden.</b>
+              <small>Guests cannot open it. Restore it after the issue has been resolved.</small>
+            </div>
+            <button
+              className="om-button secondary"
+              onClick={() => onRestore(report.registryId)}
+            >
+              Restore wishlist
+            </button>
+          </section>
+        )}
+      </div>
+    </>
+  );
 }
 
 function SettingsPage({ data, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
