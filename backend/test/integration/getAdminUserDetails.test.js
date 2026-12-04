@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { getAdminUserDetails } from "../../src/getAdminUserDetails.js";
-
+import express from "express";
+import request from "supertest";
+import adminRoutes from "../../src/routes/adminRoutes.js";
 test("admin user details count only the user's own wishlists and gifts", async () => {
   const mongo = await MongoMemoryServer.create();
 
@@ -40,7 +42,10 @@ test("admin user details count only the user's own wishlists and gifts", async (
     assert.equal(lina.gifts, 1);
 
     assert.equal(await getAdminUserDetails("missing-user"), null);
-  } finally {
+  } 
+  
+  
+  finally {
     try {
       await mongoose.disconnect();
     } finally {
