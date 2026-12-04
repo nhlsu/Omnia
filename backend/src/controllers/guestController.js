@@ -439,3 +439,31 @@ export async function createContribution(req, res) {
     },
   });
 }
+
+// STEP 19: GET /api/public/gifts/:giftId/contributions (W17, G6, G8)
+// Guests see names even when isAnonymous is true (to coordinate). Only the OWNER's view hides them.
+export async function getGiftContributors(req, res) {
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  // the gift's wishlist must be open to guests
+  if (!(await findOpenRegistry(gift.registryId))) {
+    return wishlistUnavailable(res);
+  }
+
+  // this gift's pledges, oldest first
+  const contributions = await Contribution.find({ giftId: gift._id }).sort({ createdAt: 1 }).lean();
+
+  // ONLY the safe fields, amount back in SAR (NFR9: no tokens, no emails)
+  res.json({
+    success: true,
+    data: contributions.map((item) => ({
+      displayName: item.displayName,
+      amount: halalasToSar(item.amountHalalas),
+      isAnonymous: item.isAnonymous,
+    })),
+  });
+}
