@@ -86,3 +86,31 @@ export async function getPublicWishlist(req, res) {
     },
   });
 }
+
+// STEP 6: GET /api/public/gifts/:giftId (W13). One gift, only if its wishlist is open to guests (G2)
+export async function getPublicGift(req, res) {
+  const gift = await model("Gift").findById(req.params.giftId).lean();
+
+  if (!gift) {
+    return res.status(404).json({ success: false, message: "Gift not found." });
+  }
+
+  // the gift's wishlist must be open, or someone could open a hidden/private gift by its link
+  const found = await findOpenRegistry(gift.registryId);
+
+  if (!found) {
+    return wishlistUnavailable(res);
+  }
+
+  const { registry, owner } = found;
+
+  // W13 needs: back link (id, name), Report button (visibility), "Note from Elham" (ownerName)
+  res.json({
+    success: true,
+    data: {
+      registry: { id: registry._id, name: registry.name, visibility: registry.visibility },
+      ownerName: owner.name.split(" ")[0],
+      gift: toPublicGift(gift),
+    },
+  });
+}
