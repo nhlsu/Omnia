@@ -895,9 +895,9 @@ function AdminModal({ modal, onClose, onSuspend, onReactivate, onReportDecision,
     } else if (modal.type === "reactivate") {
       await onReactivate(user.id);
     } else if (modal.type === "report-action") {
-      onReportDecision(report, "resolved", modal.action, reason);
+      await onReportDecision(report, "resolved", modal.action, reason);
     } else if (modal.type === "dismiss") {
-      onReportDecision(report, "dismissed", "", reason);
+      await onReportDecision(report, "dismissed", "", reason);
     } else if (modal.type === "store") {
       onStore({ name, domain });
     } else if (modal.type === "occasion") {

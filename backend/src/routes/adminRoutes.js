@@ -10,6 +10,11 @@ import {
 } from "../updateAdminUserStatus.js";
 import { AdminReportFilterError, listAdminReports } from "../listAdminReports.js";
 import { getAdminReportDetails } from "../getAdminReportDetails.js";
+import { AdminReportDecisionInputError } from "../adminReportDecisionInput.js";
+import {
+  AdminReportConflictError,
+  decideAdminReport,
+} from "../decideAdminReport.js";
 
 
 const adminRoutes = Router();
