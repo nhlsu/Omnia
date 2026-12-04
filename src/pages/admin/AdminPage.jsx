@@ -12,7 +12,7 @@ import "./AdminPage.css";
 import {
   addOccasionType, addStore, deleteGift, loadAdminData,
   setRegistryHidden, updateOccasionType, updateReportStatus,
-  updateStore, updateUserStatus,
+  updateStore,
 } from "./adminStore";
 
 const navItems = [
@@ -115,16 +115,56 @@ export default function AdminPage() {
     if (id !== "reports") setSelectedReportId(null);
   }
 
-  function suspendUser(userId, reason) {
-      commit(updateUserStatus(data, userId, "Suspended", reason), "Account suspended.");
-      setModal(null);
+  async function requestUserStatusChange(userId, status, reason = "") {
+  const response = await fetch(
+    `/api/admin/users/${encodeURIComponent(userId)}/status`,
+    {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, reason }),
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not update account status.");
   }
 
-  function reactivateUser(userId) {
-      commit(updateUserStatus(data, userId, "Active"), "Account reactivated.");
-      setModal(null);
-  }
+  return result.data;
+}
 
+  async function changeUserStatus(userId, status, reason = "") {
+  const updated = await requestUserStatusChange(userId, status, reason);
+  const suspended = updated.status === "suspended";
+
+  commit(
+    (current) => ({
+      ...current,
+      users: current.users.map((user) =>
+        user.id === updated.id
+          ? {
+              ...user,
+              status: suspended ? "Suspended" : "Active",
+              suspensionReason: updated.suspensionReason,
+            }
+          : user
+      ),
+    }),
+    suspended ? "Account suspended." : "Account reactivated."
+  );
+
+  setModal(null);
+}
+
+function suspendUser(userId, reason) {
+  return changeUserStatus(userId, "suspended", reason);
+}
+
+function reactivateUser(userId) {
+  return changeUserStatus(userId, "active");
+}
   function decideReport(report, decision, action, reason) {
       let next = data;
       if (decision === "resolved" && action === "hide") {
