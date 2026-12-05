@@ -38,32 +38,106 @@ export default function Login({
 
   async function handleLogin(event) {
     event.preventDefault();
+
+    // Prevent repeated submissions
+    if (loading) return;
+
     setError('');
     setErrorField('');
     setSuccess('');
 
-    if (!email.trim() || !password) {
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Validate required fields
+    if (!cleanEmail || !password) {
       setError('Please enter your email and password.');
-      setErrorField(!email.trim() ? 'email' : 'password');
+      setErrorField(!cleanEmail ? 'email' : 'password');
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    // Validate email format
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Please enter a valid email address.');
       setErrorField('email');
+      return;
+    }
+
+    // Respect the backend bcrypt password length limit
+    if (new TextEncoder().encode(password).length > 72) {
+      setError('Password exceeds 72 bytes.');
+      setErrorField('password');
       return;
     }
 
     setLoading(true);
 
     try {
-      const user = await loginUser(email.trim(), password);
+      // Authenticate using the real backend
+      const user = await loginUser(
+        cleanEmail,
+        password
+      );
 
       setSuccess('Logged in successfully!');
-      if (onLoggedIn) onLoggedIn(user);
+      setPassword('');
+
+      // Navigate according to the authenticated role
+      if (onLoggedIn) {
+        onLoggedIn(user);
+      }
+
     } catch (err) {
-      setError(err.message || 'Unable to log in.');
-      setErrorField('password');
+
+      // Handle backend field-level validation
+      if (err.status === 400) {
+        if (err.errors?.email) {
+          setError(err.errors.email);
+          setErrorField('email');
+
+        } else if (err.errors?.password) {
+          setError(err.errors.password);
+          setErrorField('password');
+
+        } else {
+          setError(
+            err.message || 'Please check your details.'
+          );
+        }
+
+      // Handle incorrect credentials
+      } else if (err.status === 401) {
+        setError('Email or password is incorrect.');
+        setErrorField('password');
+
+      // Handle suspended accounts
+      } else if (err.status === 403) {
+        setError('Your account is suspended. Contact support.');
+
+      // Handle account lockout
+      } else if (err.status === 423) {
+        setError('Account locked. Try again after 15 minutes.');
+
+      // Handle API rate limiting
+      } else if (err.status === 429) {
+        setError('Too many login requests. Please try again later.');
+
+      // Handle network failures
+      } else if (err.status === 0) {
+        setError('Unable to connect to the server. Please try again.');
+
+      // Handle server errors
+      } else if (err.status >= 500) {
+        setError(
+          'The server is temporarily unavailable. Please try again.'
+        );
+
+      } else {
+        setError(err.message || 'Unable to log in.');
+      }
+
+      // Preserve email but clear the password after failure
+      setPassword('');
+
     } finally {
       setLoading(false);
     }
@@ -88,30 +162,44 @@ export default function Login({
 
         <section className="omnia-login-content">
           <h2>Welcome back</h2>
+
           <p className="omnia-login-subtitle">
             Log in to collect and share your wishes.
           </p>
 
           {error && (
-            <div className="omnia-login-alert" role="alert">
+            <div
+              id="login-error"
+              className="omnia-login-alert"
+              role="alert"
+            >
               <span className="omnia-login-alert-icon">!</span>
+
               <div>
                 <strong>{error}</strong>
+
                 <p>
                   {error.includes('locked')
                     ? 'Please try again after 15 minutes.'
                     : error.includes('suspended')
                       ? 'Please contact support.'
-                      : 'Check your details and try again.'}
+                      : error.includes('Too many')
+                        ? 'Wait before submitting another login request.'
+                        : error.includes('connect') ||
+                          error.includes('server')
+                          ? 'Please try again shortly.'
+                          : 'Check your details and try again.'}
                 </p>
               </div>
             </div>
           )}
 
           <form onSubmit={handleLogin} noValidate>
+
             <label htmlFor="login-email">
               Email address
             </label>
+
             <input
               id="login-email"
               type="email"
@@ -120,12 +208,19 @@ export default function Login({
               onChange={(event) => setEmail(event.target.value)}
               autoComplete="email"
               aria-invalid={errorField === 'email'}
+              aria-describedby={
+                errorField === 'email'
+                  ? 'login-error'
+                  : undefined
+              }
+              disabled={loading}
               required
             />
 
             <label htmlFor="login-password">
               Password
             </label>
+
             <input
               id="login-password"
               type="password"
@@ -134,6 +229,12 @@ export default function Login({
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
               aria-invalid={errorField === 'password'}
+              aria-describedby={
+                errorField === 'password'
+                  ? 'login-error'
+                  : undefined
+              }
+              disabled={loading}
               required
             />
 
@@ -141,12 +242,16 @@ export default function Login({
               type="button"
               className="omnia-login-forgot"
               onClick={onForgotPassword}
+              disabled={loading}
             >
               Forgot password?
             </button>
 
             {success && (
-              <p className="omnia-login-success" role="status">
+              <p
+                className="omnia-login-success"
+                role="status"
+              >
                 {success}
               </p>
             )}
@@ -164,6 +269,7 @@ export default function Login({
             type="button"
             className="omnia-login-signup"
             onClick={onCreateAccount}
+            disabled={loading}
           >
             New here? Create an account
           </button>
