@@ -1,11 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import {
-  getCurrentUser,
-  getRegistryWithGifts,
-  updateRegistry,
-  VISIBILITY,
-} from "../../AppContext.jsx";
+import { getCurrentUser, VISIBILITY } from "../../AppContext.jsx";
+import { fetchRegistry, updateRegistry } from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import "./owner.css";
 import "./WishlistSettingsPage.css";
@@ -29,42 +25,56 @@ const OPTIONS = [
   },
 ];
 
-// Returns the owner's registry, or null if it doesn't exist or isn't theirs.
-// (getRegistryWithGifts throws in those cases, so we catch and return null.)
-function loadRegistry(registryId) {
-  try {
-    return getRegistryWithGifts(registryId).registry;
-  } catch {
-    return null;
-  }
-}
-
 // W10 Wishlist settings – who can see this wishlist.
 function WishlistSettingsPage() {
   const navigate = useNavigate();
   const { registryId } = useParams();
 
-  const registry = loadRegistry(registryId);
-
-  const [visibility, setVisibility] = useState(
-    registry?.visibility ?? VISIBILITY.LINK_ONLY
-  );
+  const [registry, setRegistry] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [visibility, setVisibility] = useState(VISIBILITY.LINK_ONLY);
   const [error, setError] = useState("");
 
-  // Logged out → login. List missing or not yours → back to Home.
+  useEffect(() => {
+    fetchRegistry(registryId)
+      .then((data) => {
+        setRegistry(data.registry);
+        setVisibility(data.registry.visibility);
+      })
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false));
+  }, [registryId]);
+
+  // Logged out → login.
   if (!getCurrentUser()) {
     return <Navigate to="/login" replace />;
   }
-  if (!registry) {
-    return <Navigate to="/" replace />;
+  if (loading) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p>Loading…</p>
+        </main>
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p className="home__error">{loadError}</p>
+        </main>
+      </div>
+    );
   }
 
-  function handleSave() {
+  async function handleSave() {
     try {
-      updateRegistry(registryId, { visibility });
+      await updateRegistry(registryId, { visibility });
       navigate(`/my-wishlists/${registryId}`);
     } catch (err) {
-      setError(err.message);
+      setError(Object.values(err.errors || {})[0] || err.message);
     }
   }
 

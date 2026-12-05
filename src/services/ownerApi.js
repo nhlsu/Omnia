@@ -42,3 +42,6 @@ export function previewProduct(productUrl) {
 export function addGift(registryId, gift) {
   return request(`/registries/${registryId}/gifts`, { method: "POST", body: gift });
 }
+export function updateRegistry(registryId, changes) {
+  return request(`/registries/${registryId}`, { method: "PATCH", body: changes });
+}
