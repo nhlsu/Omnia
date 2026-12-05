@@ -154,7 +154,7 @@ export async function sendEmail({ to, subject, text }) {
       messageId: result.messageId,
     };
 
-  } catch (error) {
+  } catch {
     // Do not expose email contents or SMTP credentials
     throw new Error("Unable to send email.");
   }
