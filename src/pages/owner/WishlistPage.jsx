@@ -49,14 +49,15 @@ function giftDetail(gift) {
   if (gift.contributorCount > 0) {
     const contributorLabel =
       gift.contributorCount === 1 ? "contributor" : "contributors";
-    return `Group gift · ${gift.contributorCount} ${contributorLabel}`;
+    const contributorNames = gift.contributors.map((entry) => entry.name).join(", ");
+    return `Group gift · ${gift.contributorCount} ${contributorLabel} · ${contributorNames}`;
   }
 
   if (!gift.reservedBy?.length) {
     return "";
   }
 
-  const names = gift.reservedBy.join(", ");
+  const names = gift.reservedBy.map((entry) => entry.name).join(", ");
   if (gift.status === GIFT_STATUS.PARTLY_RESERVED) {
     return `Reserved by ${names} · ${gift.reservedUnits} of ${gift.quantity} reserved`;
   }
