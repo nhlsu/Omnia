@@ -2,7 +2,6 @@
 // The handlers live in controllers/registryController.js.
 
 import { Router } from "express";
-import fakeOwner from "../middleware/fakeOwner.js";
 import {
   listRegistries,
   createRegistry,
@@ -16,7 +15,6 @@ import {
 } from "../controllers/registryController.js";
 
 const router = Router();
-router.use(fakeOwner);
 
 // ----- Registries -----
 router.get("/", listRegistries); // [W4]

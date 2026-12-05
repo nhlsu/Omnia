@@ -4,6 +4,13 @@ import cors from "cors";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/authRoutes.js";
+import registryRoutes from "./routes/registryRoutes.js";
+import productRoutes from "./routes/productRoutes.js";
+import guestRoutes from "./routes/guestRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
+import { requireAuth } from "./middleware/requireAuth.js";
+import { requireOwner } from "./middleware/requireOwner.js";
+import { csrfProtection } from "./middleware/csrfProtection.js";
 
 import { sendError } from "./utils/apiResponse.js";
 
@@ -53,7 +60,10 @@ export function createApp() {
   // Authentication API routes
   app.use("/api/auth", authRoutes);
 
-  // Future API routes will be registered here
+  app.use("/api/registries", requireAuth, requireOwner, csrfProtection, registryRoutes);
+  app.use("/api/products", requireAuth, requireOwner, csrfProtection, productRoutes);
+  app.use("/api/public", guestRoutes);
+  app.use("/api/admin", requireAuth, csrfProtection, adminRoutes);
 
   // Handle unknown routes
   app.use((req, res) => {

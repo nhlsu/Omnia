@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import request from "supertest";
 import registryRoutes from "../src/routes/registryRoutes.js";
+import fakeOwner from "./helpers/fakeOwner.js";
 import Gift from "../src/models/Gift.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
@@ -12,7 +13,7 @@ const OWNER_B = "22222222-2222-4222-8222-222222222222";
 // A small app with only the routes under test (no server.listen, no Atlas).
 const app = express();
 app.use(express.json());
-app.use("/api/registries", registryRoutes);
+app.use("/api/registries", fakeOwner, registryRoutes);
 
 before(startTestDatabase);
 beforeEach(clearTestDatabase);
