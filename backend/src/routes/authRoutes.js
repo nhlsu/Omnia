@@ -6,6 +6,7 @@ import { login } from "../controllers/loginController.js";
 import { logout } from "../controllers/logoutController.js";
 import { getCurrentUser } from "../controllers/currentUserController.js";
 import { register } from "../controllers/registerController.js";
+import { forgotPassword } from "../controllers/forgotPasswordController.js";
 
 import { requireAuth } from "../middleware/requireAuth.js";
 import { csrfProtection } from "../middleware/csrfProtection.js";
@@ -46,6 +47,22 @@ const registrationLimiter = rateLimit({
   },
 });
 
+// Limit repeated password recovery requests
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+
+  handler: (req, res) => {
+    return sendError(
+      res,
+      429,
+      "Too many password reset requests. Please try again later."
+    );
+  },
+});
+
 // Prevent caching of authentication responses
 authRoutes.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
@@ -80,6 +97,14 @@ authRoutes.get(
   "/me",
   requireAuth,
   getCurrentUser
+);
+
+// Forgot-password endpoint
+authRoutes.post(
+  "/forgot-password",
+  csrfProtection,
+  forgotPasswordLimiter,
+  forgotPassword
 );
 
 export default authRoutes;
