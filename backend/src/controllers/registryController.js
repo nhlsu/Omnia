@@ -206,7 +206,7 @@ export async function updateGift(req, res) {
   const updated = await Gift.findOneAndUpdate(
     filter,
     { $set: value },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
 
   if (!updated) {
