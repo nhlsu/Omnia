@@ -3,25 +3,32 @@ import { useState } from 'react';
 import { requestPasswordReset } from '../../AppContext.jsx';
 import './ForgotPassword.css';
 
-export default function ForgotPassword({ onBack, onOpenReset }) {
+export default function ForgotPassword({ onBack }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Request a password reset through the backend
   async function handleResetRequest(event) {
     event.preventDefault();
+
+    // Prevent repeated submissions
+    if (loading) return;
+
     setError('');
     setSuccess(false);
 
-    // Check that the email is entered
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Validate required email
+    if (!cleanEmail) {
       setError('Email address is required.');
       return;
     }
 
-    // Check email format
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    // Validate email format
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -29,10 +36,47 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
     setLoading(true);
 
     try {
-      await requestPasswordReset(email.trim());
+      // Request a password reset through the backend
+      await requestPasswordReset(cleanEmail);
+
+      // Display the same confirmation for all valid emails
       setSuccess(true);
-    } catch (err) {
-      setError(err.message || 'Unable to request password reset.');
+
+    } catch (error) {
+
+      // Handle backend validation errors
+      if (error.status === 400) {
+        setError(
+          error.errors?.email ||
+          error.message ||
+          'Please enter a valid email address.'
+        );
+
+      // Handle rate limiting
+      } else if (error.status === 429) {
+        setError(
+          'Too many password reset requests. Please try again later.'
+        );
+
+      // Handle connection failures
+      } else if (error.status === 0) {
+        setError(
+          'Unable to connect to the server. Please try again.'
+        );
+
+      // Handle unexpected server errors
+      } else if (error.status >= 500) {
+        setError(
+          'The server is temporarily unavailable. Please try again.'
+        );
+
+      } else {
+        setError(
+          error.message ||
+          'Unable to request password reset.'
+        );
+      }
+
     } finally {
       setLoading(false);
     }
@@ -47,13 +91,17 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
           type="button"
           className="omnia-forgot-back"
           onClick={onBack}
+          disabled={loading}
         >
           <span aria-hidden="true">‹</span>
           Back
         </button>
 
         {/* Email icon */}
-        <div className="omnia-forgot-icon" aria-hidden="true">
+        <div
+          className="omnia-forgot-icon"
+          aria-hidden="true"
+        >
           <svg
             width="34"
             height="34"
@@ -64,7 +112,13 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <rect
+              x="3"
+              y="5"
+              width="18"
+              height="14"
+              rx="2"
+            />
             <path d="m3 7 9 7 9-7" />
           </svg>
         </div>
@@ -79,6 +133,7 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
         </p>
 
         <form onSubmit={handleResetRequest} noValidate>
+
           <label htmlFor="forgot-email">
             Email address
           </label>
@@ -90,7 +145,13 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
             autoComplete="email"
             value={email}
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'forgot-email-error' : undefined}
+            aria-describedby={
+              error
+                ? 'forgot-email-error'
+                : undefined
+            }
+            disabled={loading}
+            required
             onChange={(event) => {
               setEmail(event.target.value);
               setError('');
@@ -98,6 +159,7 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
             }}
           />
 
+          {/* Error message */}
           {error && (
             <p
               id="forgot-email-error"
@@ -108,46 +170,43 @@ export default function ForgotPassword({ onBack, onOpenReset }) {
             </p>
           )}
 
+          {/* Request reset button */}
           <button
             type="submit"
             className="omnia-forgot-submit"
             disabled={loading}
           >
-            {loading ? 'Sending...' : 'Send reset link'}
+            {loading
+              ? 'Sending...'
+              : 'Send reset link'}
           </button>
+
         </form>
 
-        {/* Confirmation message */}
+        {/* Neutral confirmation message */}
         {success && (
           <div
             className="omnia-forgot-success"
             role="status"
           >
-            <span className="omnia-forgot-check" aria-hidden="true">
+            <span
+              className="omnia-forgot-check"
+              aria-hidden="true"
+            >
               ✓
             </span>
 
             <div>
               <strong>Check your email</strong>
+
               <p>
-                If this email is registered, a reset link
-                has been sent. The link expires in
-                30 minutes.
+                If an account exists with this email,
+                a password reset link will be sent.
+                The link expires in 30 minutes.
               </p>
             </div>
           </div>
         )}
-
-
-{success && (
-  <button
-    type="button"
-    className="omnia-forgot-demo-link"
-    onClick={onOpenReset}
-  >
-    Open reset page (demo)
-  </button>
-)}
 
       </div>
     </main>
