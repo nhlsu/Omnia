@@ -1,8 +1,13 @@
 
+import { isValidResetToken } from "./resetToken.js";
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_PASSWORD_BYTES = 72;
 
-// Validate and normalize login input
+// ==============================
+// Login input validation
+// ==============================
+
 export function validateLoginInput(input) {
   const errors = {};
 
@@ -51,7 +56,10 @@ export function validateLoginInput(input) {
   };
 }
 
-// Validate and normalize registration input
+// ==============================
+// Registration input validation
+// ==============================
+
 export function validateRegistrationInput(input) {
   const errors = {};
 
@@ -133,6 +141,84 @@ export function validateRegistrationInput(input) {
     data: {
       name,
       email,
+      password,
+    },
+    errors: {},
+  };
+}
+
+// ==============================
+// Reset-password input validation
+// ==============================
+
+export function validateResetPasswordInput(input) {
+  const errors = {};
+
+  // 1. Extract submitted fields
+  const token =
+    typeof input?.token === "string"
+      ? input.token
+      : "";
+
+  const password =
+    typeof input?.password === "string"
+      ? input.password
+      : "";
+
+  const confirmPassword =
+    typeof input?.confirmPassword === "string"
+      ? input.confirmPassword
+      : "";
+
+  // 2. Validate the reset token format
+  if (!isValidResetToken(token)) {
+    errors.token = "This link has expired";
+  }
+
+  // 3. Validate the new password
+  if (!password) {
+    errors.password = "New password is required.";
+
+  } else if (password.length < 8) {
+    errors.password =
+      "Password must contain at least 8 characters.";
+
+  } else if (
+    !/[a-zA-Z]/.test(password) ||
+    !/[0-9]/.test(password)
+  ) {
+    errors.password =
+      "Password must contain at least one letter and one number.";
+
+  } else if (
+    Buffer.byteLength(password, "utf8") >
+    MAX_PASSWORD_BYTES
+  ) {
+    errors.password = "Password exceeds 72 bytes.";
+  }
+
+  // 4. Validate password confirmation
+  if (!confirmPassword) {
+    errors.confirmPassword =
+      "Please confirm your password.";
+
+  } else if (confirmPassword !== password) {
+    errors.confirmPassword =
+      "Passwords do not match.";
+  }
+
+  // 5. Return validation errors
+  if (Object.keys(errors).length > 0) {
+    return {
+      data: null,
+      errors,
+    };
+  }
+
+  // 6. Return only validated fields
+  return {
+    data: {
+      token,
       password,
     },
     errors: {},
