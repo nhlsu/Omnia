@@ -740,7 +740,31 @@ function reactivateUser(userId) {
           <div className="om-breadcrumb">
             <button  type="button" className="om-text-button" onClick={() => navTo("dashboard")}>Admin</button>
             <span>/</span> <b>{page === "settings" ? "Settings" : selectedUser ? "User details" : selectedReport ? "Report details" : page[0].toUpperCase() + page.slice(1)}</b></div>
-          <div className="om-top-actions"><button className="om-icon-button" aria-label="Notifications" onClick={() => { setReportFilter("Open"); setSelectedReportId(null); setPage("reports"); }}><Bell size={17} strokeWidth={1.8} />{openReports > 0 && <i />}</button><span className="om-avatar">A</span><div className="om-admin-label"><b>Omnia Admin</b><small>Admin account</small></div></div>
+          <div className="om-top-actions"><button className="om-icon-button" aria-label="Notifications" onClick={() => { setReportFilter("Open"); setSelectedReportId(null); setPage("reports"); }}><Bell size={17} strokeWidth={1.8} />{openReports > 0 && <i />}</button><details style={{ position: "relative" }}>
+  <summary
+    className="om-avatar"
+    aria-label="Account menu"
+    style={{ cursor: "pointer", listStyle: "none" }}
+  >
+    A
+  </summary>
+
+  <button
+    type="button"
+    className="om-button secondary"
+    onClick={handleLogout}
+    style={{
+      position: "absolute",
+      top: "calc(100% + 8px)",
+      right: 0,
+      zIndex: 10,
+      whiteSpace: "nowrap",
+      backgroundColor: "white",
+    }}
+  >
+    Log out
+  </button>
+</details><div className="om-admin-label"><b>Omnia Admin</b><small>Admin account</small></div></div>
         </header>
 
         <div className="om-content">
