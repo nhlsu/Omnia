@@ -13,6 +13,7 @@ import { requireOwner } from "./middleware/requireOwner.js";
 import { csrfProtection } from "./middleware/csrfProtection.js";
 
 import { sendError } from "./utils/apiResponse.js";
+import occasionTypeRoutes from "./routes/occasionTypeRoutes.js";
 
 // Create and configure the Express application
 export function createApp() {
@@ -62,8 +63,10 @@ export function createApp() {
 
   app.use("/api/registries", requireAuth, requireOwner, csrfProtection, registryRoutes);
   app.use("/api/products", requireAuth, requireOwner, csrfProtection, productRoutes);
+    app.use("/api/occasion-types", requireAuth, occasionTypeRoutes); 
   app.use("/api/public", guestRoutes);
   app.use("/api/admin", requireAuth, adminRoutes);
+  app.use("/api/occasion-types", occasionTypeRoutes);
 
   // Handle unknown routes
   app.use((req, res) => {
