@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import Reservation from "../src/models/Reservation.js";
-import { Gift } from "./helpers/sharedModels.js";
+import Gift from "../src/models/Gift.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
 // STEP 1: start before all tests, empty before EACH test, stop at the end
