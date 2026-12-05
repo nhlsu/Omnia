@@ -42,6 +42,14 @@ export function previewProduct(productUrl) {
 export function addGift(registryId, gift) {
   return request(`/registries/${registryId}/gifts`, { method: "POST", body: gift });
 }
+
+export function updateGift(registryId, giftId, changes) {
+  return request(`/registries/${registryId}/gifts/${giftId}`, { method: "PATCH", body: changes });
+}
+
+export function deleteGift(registryId, giftId) {
+  return request(`/registries/${registryId}/gifts/${giftId}`, { method: "DELETE" });
+}
 export function updateRegistry(registryId, changes) {
   return request(`/registries/${registryId}`, { method: "PATCH", body: changes });
 }
