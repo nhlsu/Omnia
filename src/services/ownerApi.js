@@ -45,3 +45,6 @@ export function addGift(registryId, gift) {
 export function updateRegistry(registryId, changes) {
   return request(`/registries/${registryId}`, { method: "PATCH", body: changes });
 }
+export function fetchShareLink(registryId) {
+  return request(`/registries/${registryId}/share`);
+}

@@ -1,13 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import {
-  getCurrentUser,
-  getRegistryLink,
-  getRegistryWithGifts,
-  REGISTRY_STATUS,
-  updateRegistry,
-  VISIBILITY,
-} from "../../AppContext.jsx";
+import { getCurrentUser, REGISTRY_STATUS, VISIBILITY } from "../../AppContext.jsx";
+import { fetchRegistry, fetchShareLink, updateRegistry } from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import {
   AlertIcon,
@@ -26,35 +20,55 @@ const VISIBILITY_LABELS = {
   [VISIBILITY.PRIVATE]: "Private",
 };
 
-// Loads the list, its gifts and its share link. Returns null if the list is
-// missing or not the owner's (the AppContext functions throw in those cases).
-function loadShareData(registryId) {
-  try {
-    const data = getRegistryWithGifts(registryId);
-
-    // Publish a draft when the owner reaches the final sharing step.
-    if (data.registry.status === REGISTRY_STATUS.DRAFT) {
-      updateRegistry(registryId, { status: REGISTRY_STATUS.PUBLISHED });
-    }
-
-    return { ...data, link: getRegistryLink(registryId) };
-  } catch {
-    return null;
-  }
-}
-
 // W11 Share wishlist – step 3 of 3.
 function ShareWishlistPage() {
   const { registryId } = useParams();
   const [copied, setCopied] = useState(false);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const data = loadShareData(registryId);
+  useEffect(() => {
+    async function load() {
+      try {
+        const result = await fetchRegistry(registryId);
+
+        // Publish a draft when the owner reaches the final sharing step.
+        if (result.registry.status === REGISTRY_STATUS.DRAFT) {
+          result.registry = await updateRegistry(registryId, { status: REGISTRY_STATUS.PUBLISHED });
+        }
+
+        const { link } = await fetchShareLink(registryId);
+        setData({ ...result, link });
+      } catch (err) {
+        setError(Object.values(err.errors || {})[0] || err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [registryId]);
 
   if (!getCurrentUser()) {
     return <Navigate to="/login" replace />;
   }
-  if (!data) {
-    return <Navigate to="/" replace />;
+  if (loading) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p>Loading…</p>
+        </main>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p className="home__error">{error}</p>
+        </main>
+      </div>
+    );
   }
 
   const { registry, gifts, link } = data;
