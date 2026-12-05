@@ -1,0 +1,344 @@
+{
+  "info": {
+    "_postman_id": "f9a35f28-be91-4ba3-9207-eb377525c52c",
+    "name": "Omnia – Guest API",
+    "description": "### Welcome to Postman! This is your first collection. \n\nCollections are your starting point for building and testing APIs. You can use this one to:\n\n• Group related requests\n• Test your API in real-world scenarios\n• Document and share your requests\n\nUpdate the name and overview whenever you’re ready to make it yours.\n\n[Learn more about Postman Collections.](https://learning.postman.com/docs/collections/collections-overview/)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "60743893",
+    "_collection_link": "https://go.postman.co/collection/60743893-f9a35f28-be91-4ba3-9207-eb377525c52c?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "1. Get wishlist (G1, G3)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/public/registries/{{registryId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "registries",
+            "{{registryId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "2. Get gift details (G2)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{mugId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{mugId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "3. Reserve gift (G4)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Save the new reservation code so requests 4 and 5 can use {{code}}",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set(\"code\", pm.response.json().data.reservation.code);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"displayName\": \"Postman Guest\",\r\n  \"email\": \"postman@test.com\",\r\n  \"units\": 1,\r\n  \"isAnonymous\": false\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{mugId}}/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{mugId}}",
+            "reservations"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "4. Lookup reservation by code (G5)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"code\": \"{{code}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/registries/{{registryId}}/reservations/lookup",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "registries",
+            "{{registryId}}",
+            "reservations",
+            "lookup"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "5. Cancel reservation by code (G5)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"code\": \"{{code}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/registries/{{registryId}}/reservations/cancel",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "registries",
+            "{{registryId}}",
+            "reservations",
+            "cancel"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "6. Get group gift contributors (G6, G8)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{headphonesId}}/contributions",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{headphonesId}}",
+            "contributions"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "7. Pledge to group gift (G6)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Save the secret contributor token so requests 8 and 9 can use {{contributorToken}}",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set(\"contributorToken\", pm.response.json().data.contributorToken);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"displayName\": \"Postman Guest\",\r\n  \"amount\": 50,\r\n  \"isAnonymous\": true\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{headphonesId}}/contributions",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{headphonesId}}",
+            "contributions"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "8. Get group gift notes (G7)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Contributor-Token",
+            "value": "{{contributorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{headphonesId}}/notes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{headphonesId}}",
+            "notes"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "9. Post group gift note (G7)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Contributor-Token",
+            "value": "{{contributorToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"text\": \"Postman says hi\",\r\n  \"authorName\": \"Elham\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/gifts/{{headphonesId}}/notes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "gifts",
+            "{{headphonesId}}",
+            "notes"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "10. Report wishlist (W19)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"reason\": \"other\",\r\n  \"details\": \"Postman test, please dismiss\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/public/registries/{{registryId}}/reports",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "public",
+            "registries",
+            "{{registryId}}",
+            "reports"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "registryId",
+      "value": ""
+    },
+    {
+      "key": "mugId",
+      "value": ""
+    },
+    {
+      "key": "headphonesId",
+      "value": ""
+    },
+    {
+      "key": "candleId",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "contributorToken",
+      "value": ""
+    }
+  ]
+}
