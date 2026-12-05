@@ -1,5 +1,5 @@
 // Temporary owner API calls until the shared src/services/api.js exists.
-// request(path, options)
+ // request(path, options)
 //   - fetch("/api" + path, ...) so the Vite proxy forwards it to the backend
 //   - always send credentials: "include"
 //   - when there is a body: method from options, JSON.stringify the body,
@@ -34,4 +34,11 @@ export function fetchMyRegistries() {
 
 export function fetchRegistry(registryId) {
   return request(`/registries/${registryId}`);
+}
+export function previewProduct(productUrl) {
+  return request("/products/preview", { method: "POST", body: { productUrl } });
+}
+
+export function addGift(registryId, gift) {
+  return request(`/registries/${registryId}/gifts`, { method: "POST", body: gift });
 }

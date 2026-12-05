@@ -1,31 +1,17 @@
 import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import {
-  addGift,
-  fetchProductInfo,
-  getCurrentUser,
-  getRegistryWithGifts,
-} from "../../AppContext.jsx";
+import { getCurrentUser } from "../../AppContext.jsx";
+import { previewProduct, addGift } from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import GiftForm from "../../components/owner/GiftForm.jsx";
 import { AlertIcon, CheckIcon } from "../../components/owner/icons.jsx";
 import "./owner.css";
 import "./AddGiftPage.css";
 
-// Returns the owner's registry, or null if it's missing or not theirs.
-function loadRegistry(registryId) {
-  try {
-    return getRegistryWithGifts(registryId).registry;
-  } catch {
-    return null;
-  }
-}
-
 // W6 Add a gift by link → W7 auto-filled form, or W7b manual form (step 2 of 3).
 function AddGiftPage() {
   const navigate = useNavigate();
   const { registryId } = useParams();
-  const registry = loadRegistry(registryId);
 
   const [mode, setMode] = useState("link");
   const [url, setUrl] = useState("");
@@ -37,34 +23,34 @@ function AddGiftPage() {
   if (!getCurrentUser()) {
     return <Navigate to="/login" replace />;
   }
-  if (!registry) {
-    return <Navigate to="/" replace />;
-  }
 
-  function handleFetch() {
+  async function handleFetch() {
     setError("");
     setProduct(null);
     setLoading(true);
 
-    setTimeout(() => {
-      try {
-        setProduct(fetchProductInfo(url));
-      } catch (err) {
-        setError(err.message);
+    try {
+      const result = await previewProduct(url);
+      if (result.fetched) {
+        setProduct(result);
+      } else {
+        setError("We can't auto-fill from this store yet.");
         setMode("manual");
-      } finally {
-        setLoading(false);
       }
-    }, 1200);
+    } catch {
+      setError("We can't auto-fill from this store yet.");
+      setMode("manual");
+    } finally {
+      setLoading(false);
+    }
   }
 
   const storeDomain = product
     ? new URL(product.productUrl).hostname.replace(/^www\./, "")
     : "";
 
-  function handleSave(values) {
-    addGift({
-      registryId,
+  async function handleSave(values) {
+    await addGift(registryId, {
       ...values,
       storeName: product?.storeName ?? null,
     });
