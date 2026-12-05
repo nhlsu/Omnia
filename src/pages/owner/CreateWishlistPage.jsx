@@ -1,11 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import {
-  createRegistry,
-  getActiveOccasionTypes,
-  getCurrentUser,
-  NOTE_MAX_LENGTH,
-} from "../../AppContext.jsx";
+import { getCurrentUser, NOTE_MAX_LENGTH } from "../../AppContext.jsx";
+import { createRegistry, fetchOccasionTypes } from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import "./owner.css";
 import "./CreateWishlistPage.css";
@@ -21,27 +17,33 @@ function CreateWishlistPage() {
     note: "",
   });
   const [error, setError] = useState("");
+  const [occasionTypes, setOccasionTypes] = useState([]);
+
+  useEffect(() => {
+    fetchOccasionTypes()
+      .then((types) => setOccasionTypes(types))
+      .catch((err) => setError(err.message));
+  }, []);
 
   // Owner screens need a logged-in user. Logged out → go to the login page.
   if (!getCurrentUser()) {
     return <Navigate to="/login" replace />;
   }
 
-  const occasionTypes = getActiveOccasionTypes();
-
   function handleChange(event) {
     const { name, value } = event.target;
     setForm({ ...form, [name]: value });
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    setError("");
 
     try {
-      const registry = createRegistry(form);
+      const registry = await createRegistry(form);
       navigate(`/my-wishlists/${registry.id}/gifts/new`);
     } catch (err) {
-      setError(err.message);
+      setError(Object.values(err.errors || {})[0] || err.message);
     }
   }
 
