@@ -5,6 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import { login } from "../controllers/loginController.js";
 import { logout } from "../controllers/logoutController.js";
 import { getCurrentUser } from "../controllers/currentUserController.js";
+import { register } from "../controllers/registerController.js";
 
 import { requireAuth } from "../middleware/requireAuth.js";
 import { csrfProtection } from "../middleware/csrfProtection.js";
@@ -29,11 +30,35 @@ const loginLimiter = rateLimit({
   },
 });
 
+// Limit repeated registration requests
+const registrationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+
+  handler: (req, res) => {
+    return sendError(
+      res,
+      429,
+      "Too many registration requests. Please try again later."
+    );
+  },
+});
+
 // Prevent caching of authentication responses
 authRoutes.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   return next();
 });
+
+// Registration endpoint
+authRoutes.post(
+  "/register",
+  csrfProtection,
+  registrationLimiter,
+  register
+);
 
 // Login endpoint
 authRoutes.post(
