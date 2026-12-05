@@ -143,7 +143,19 @@ export async function getRegistry(req, res) {
   const totalUnits = gifts.reduce((sum, gift) => sum + gift.quantity, 0);
   const reservedUnits = gifts.reduce((sum, gift) => sum + gift.reservedUnits, 0);
   const percent = totalUnits === 0 ? 0 : Math.round((reservedUnits / totalUnits) * 100);
-  sendOk(res, 200, { registry, gifts: giftViews, totalUnits, reservedUnits, percent }, "Registry loaded.");
+
+  // Drafts may not have an occasion yet, so fall back to "".
+  const occasion = registry.occasionTypeId
+    ? await OccasionType.findById(registry.occasionTypeId).lean()
+    : null;
+  const occasionName = occasion ? occasion.name : "";
+
+  sendOk(
+    res,
+    200,
+    { registry, occasionName, gifts: giftViews, totalUnits, reservedUnits, percent },
+    "Registry loaded."
+  );
 }
 
 // [W5][W10] FR-O1 / FR-O7: edit details, change visibility, or publish a draft.
