@@ -7,23 +7,20 @@ import dotenv from "dotenv";
 import mongoose from "mongoose";
 import Registry from "../src/models/Registry.js";
 import Gift from "../src/models/Gift.js";
+import { User } from "../src/models/User.js";
+import OccasionType from "../src/models/OccasionType.js";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
-
-// The owner of the demo wishlist.
-const ownerId = process.env.DEMO_OWNER_ID || process.env.FAKE_OWNER_ID;
 
 // Fixed ids so re-running updates the same records.
 const REGISTRY_ID = "aaaaaaaa-0000-4000-8000-000000000001";
 
 // The demo wishlist.
-// occasionTypeId is null for now; an active occasion id can be set after the merge.
+// ownerId and occasionTypeId are filled in by seed().
 const registry = {
   _id: REGISTRY_ID,
-  ownerId,
   name: "Sara's Graduation",
-  occasionTypeId: null,
   date: "2027-06-15",
   note: "Thank you for celebrating with me!",
   visibility: "linkOnly",
@@ -72,9 +69,31 @@ function upsert(Model, { _id, ...fields }) {
   return Model.updateOne({ _id }, { $set: fields }, { upsert: true, runValidators: true });
 }
 
+// The demo owner is a real account, found by email.
+async function findDemoOwner(email) {
+  return User.findOne({ email: email.trim().toLowerCase(), role: "owner" });
+}
+
+// Published wishlists need an active occasion. Reuse "Graduation" if it exists.
+async function findOrCreateGraduation() {
+  let occasion = await OccasionType.findOne({ name: "Graduation" }).collation({
+    locale: "en",
+    strength: 2,
+  });
+
+  if (!occasion) {
+    occasion = await OccasionType.create({ name: "Graduation" });
+  } else if (!occasion.isActive) {
+    occasion.isActive = true;
+    await occasion.save();
+  }
+
+  return occasion._id;
+}
+
 async function seed() {
-  if (!ownerId) {
-    console.log("Set DEMO_OWNER_ID (or FAKE_OWNER_ID) in backend/.env to the owner's user id.");
+  if (!process.env.DEMO_OWNER_EMAIL) {
+    console.log("Set DEMO_OWNER_EMAIL in backend/.env to the owner's account email.");
     process.exitCode = 1;
     return;
   }
@@ -87,13 +106,22 @@ async function seed() {
 
   await mongoose.connect(process.env.MONGODB_URI);
 
+  const owner = await findDemoOwner(process.env.DEMO_OWNER_EMAIL);
+  if (!owner) {
+    console.log("No owner account with that email. Sign up first.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const occasionTypeId = await findOrCreateGraduation();
+
   // Never deleteMany: the database is shared with the team.
-  await upsert(Registry, registry);
+  await upsert(Registry, { ...registry, ownerId: owner._id, occasionTypeId });
   for (const gift of gifts) {
     await upsert(Gift, gift);
   }
 
-  console.log(`Seeded 1 wishlist and ${gifts.length} gifts for owner ${ownerId}.`);
+  console.log(`Seeded 1 wishlist and ${gifts.length} gifts for owner ${owner.email}.`);
   console.log(`Wishlist id: ${REGISTRY_ID}`);
 }
 
