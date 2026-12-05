@@ -181,3 +181,40 @@ test("hides another owner's gift from edits and deletes (404)", async () => {
   assert.ok(stored);
   assert.equal(stored.name, "Watch");
 });
+test("shows the owner who reserved, hides anonymous names and never sends emails", async () => {
+  const registryId = await createRegistry(OWNER_A);
+  const added = await addGift(OWNER_A, registryId, { name: "Lamp", quantity: 3 });
+  const giftId = added.body.data.id;
+
+  await Reservation.create({
+    giftId,
+    registryId,
+    displayName: "Sara",
+    email: "sara@example.com",
+    units: 1,
+    code: "AAA111",
+  });
+  await Reservation.create({
+    giftId,
+    registryId,
+    displayName: "Hidden Guest",
+    email: "hidden@example.com",
+    units: 1,
+    isAnonymous: true,
+    code: "BBB222",
+  });
+
+  const res = await request(app)
+    .get(`/api/registries/${registryId}`)
+    .set("X-Owner-Id", OWNER_A);
+
+  const gift = res.body.data.gifts[0];
+  assert.equal(res.status, 200);
+  const names = gift.reservedBy.map((entry) => entry.name).sort();
+  assert.deepEqual(names, ["A guest (anonymous)", "Sara"]);
+
+  const body = JSON.stringify(res.body);
+  assert.ok(!body.includes("Hidden Guest"));
+  assert.ok(!body.includes("sara@example.com"));
+  assert.ok(!body.includes("hidden@example.com"));
+});

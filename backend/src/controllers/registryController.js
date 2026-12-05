@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 import Registry from "../models/Registry.js";
 import Gift from "../models/Gift.js";
 import OccasionType from "../models/OccasionType.js";
+import Reservation from "../models/Reservation.js";
+import Contribution from "../models/Contribution.js";
 import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js"; 
 import { getGiftStatus } from "../utils/giftStatus.js";
 import { deleteGiftAndRelated } from "../utils/deleteGiftAndRelated.js";
@@ -59,6 +61,11 @@ async function isActiveOccasion(occasionTypeId) {
   const found = await OccasionType.exists({ _id: occasionTypeId, isActive: true });
   return found !== null;
 }
+
+// The owner never sees the name of a guest who chose to stay anonymous (G8).
+function nameForOwner(entry) {
+  return entry.isAnonymous ? "A guest (anonymous)" : entry.displayName;
+}
 // ----- Registries -----
 
 // [W4] Home: the owner's registries, newest first, with reserved/total units for each card.
@@ -110,7 +117,29 @@ export async function getRegistry(req, res) {
   if (!registry) return;
 
   const gifts = await Gift.find({ registryId: registry._id }).sort({ createdAt: 1 });
-  const giftViews = gifts.map((gift) => ({ ...gift.toJSON(), ...getGiftStatus(gift) }));
+
+  const [reservations, contributions] = await Promise.all([
+    Reservation.find({ registryId: registry._id }, "giftId displayName units isAnonymous").lean(),
+    Contribution.find({ registryId: registry._id }, "giftId displayName amountHalalas isAnonymous").lean(),
+  ]);
+
+  const giftViews = gifts.map((gift) => {
+    const reservedBy = reservations
+      .filter((r) => r.giftId === gift._id)
+      .map((r) => ({ name: nameForOwner(r), units: r.units }));
+
+    const contributors = contributions
+      .filter((c) => c.giftId === gift._id)
+      .map((c) => ({ name: nameForOwner(c), amount: c.amountHalalas / 100 }));
+
+    return {
+      ...gift.toJSON(),
+      ...getGiftStatus(gift),
+      reservedBy,
+      contributors,
+      contributorCount: contributors.length,
+    };
+  });
   const totalUnits = gifts.reduce((sum, gift) => sum + gift.quantity, 0);
   const reservedUnits = gifts.reduce((sum, gift) => sum + gift.reservedUnits, 0);
   const percent = totalUnits === 0 ? 0 : Math.round((reservedUnits / totalUnits) * 100);
