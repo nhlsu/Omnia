@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { getCurrentUser, getOwnerRegistries, logoutUser } from "../../AppContext.jsx";
+import { getCurrentUser, logoutUser } from "../../AppContext.jsx";
+import { fetchMyRegistries } from "../../services/ownerApi.js";
 import OwnerTopBar from "../../components/owner/OwnerTopBar.jsx";
 import BottomNav from "../../components/owner/BottomNav.jsx";
 import { UserIcon } from "../../components/owner/icons.jsx";
@@ -10,22 +12,32 @@ import "./ProfilePage.css";
 function ProfilePage() {
   const navigate = useNavigate();
   const user = getCurrentUser();
+  const [wishlistCount, setWishlistCount] = useState(null);
+
+  useEffect(() => {
+    fetchMyRegistries()
+      .then((registries) => setWishlistCount(registries.length))
+      .catch(() => {
+        // Leave the count as null if loading fails.
+      });
+  }, []);
 
   // Owner screens need a logged-in user. Logged out → go to the login page.
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  const wishlistCount = getOwnerRegistries().length;
-
   const memberSince = new Date(user.createdAt).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
   });
 
-  function handleLogout() {
-    logoutUser();
-    navigate("/login");
+  async function handleLogout() {
+    try {
+      await logoutUser();
+    } finally {
+      navigate("/login");
+    }
   }
 
   return (
@@ -43,7 +55,7 @@ function ProfilePage() {
         <dl className="profile-card">
           <div className="profile-card__row">
             <dt>Wishlists</dt>
-            <dd>{wishlistCount}</dd>
+            <dd>{wishlistCount === null ? "…" : wishlistCount}</dd>
           </div>
           <div className="profile-card__row">
             <dt>Member since</dt>
