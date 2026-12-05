@@ -10,8 +10,7 @@ import {
 } from "lucide-react";
 import "./AdminPage.css";
 import {
-   addOccasionType, addStore, loadAdminData,
-  updateOccasionType,
+   addStore, loadAdminData,
   updateStore,
 } from "./adminStore";
 
@@ -410,10 +409,6 @@ useEffect(() => {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 2800);
   };
-  const commit = (next, message) => {
-    setData(next);
-    if (message) notify(message);
-  };
   const perform = (callback) => {
     try { callback(); }
     catch (error) { notify(error.message || "Something went wrong."); }
@@ -625,13 +620,28 @@ function reactivateUser(userId) {
   notify(isAdding ? "Store added." : "Store updated.");
 }
 
-  function submitOccasion(formData) {
-      const next = modal.mode === "add"
-        ? addOccasionType(data, formData)
-        : updateOccasionType(data, modal.record.id, formData);
-      commit(next, modal.mode === "add" ? "Occasion type added." : "Occasion type updated.");
-      setModal(null);
+  async function submitOccasion(formData) {
+  const isAdding = modal.mode === "add";
+  const path = isAdding
+    ? "/api/admin/occasion-types"
+    : `/api/admin/occasion-types/${encodeURIComponent(modal.record.id)}`;
+
+  const response = await fetch(path, {
+    method: isAdding ? "POST" : "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(formData),
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not save the occasion type.");
   }
+
+  setOccasionsRevision((current) => current + 1);
+  setModal(null);
+  notify(isAdding ? "Occasion type added." : "Occasion type updated.");
+}
 
   async function toggleStore(store) {
   const isActive = !store.isActive;
