@@ -1,6 +1,5 @@
 // Temporary owner API calls until the shared src/services/api.js exists.
-
-// TODO 1: request(path, options)
+// request(path, options)
 //   - fetch("/api" + path, ...) so the Vite proxy forwards it to the backend
 //   - always send credentials: "include"
 //   - when there is a body: method from options, JSON.stringify the body,
@@ -28,8 +27,11 @@ async function request(path, options = {}) {
 
   return json.data;
 }
-
-// TODO 2: W4: GET /registries
+// W4: GET /registries
 export function fetchMyRegistries() {
   return request("/registries");
+}
+
+export function fetchRegistry(registryId) {
+  return request(`/registries/${registryId}`);
 }
