@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 import "./AdminPage.css";
 import {
-  addOccasionType, addStore, deleteGift, loadAdminData,
-  setRegistryHidden, updateOccasionType, updateReportStatus,
-  updateStore, updateUserStatus,
+   addOccasionType, addStore, loadAdminData,
+  updateOccasionType,
+  updateStore,
 } from "./adminStore";
 
 const navItems = [
@@ -26,6 +26,120 @@ function FlagIcon(props) { return <ShieldAlert {...props} />; }
 function Icon({ icon: IconComponent }) { return <span className="om-icon" aria-hidden="true"><IconComponent size={18} strokeWidth={1.9} /></span>; }
 function formatDate(value) { if (!value || Number.isNaN(Date.parse(value))) return "—"; return new Date(value).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }); }
 
+async function fetchAdminUsers(search, page, signal) {
+  const query = new URLSearchParams({
+    search: search.trim(),
+    page: String(page),
+    limit: "20",
+  });
+
+  const response = await fetch(`/api/admin/users?${query}`, {
+    credentials: "same-origin",
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load users.");
+  }
+
+  return result.data;
+}
+
+async function fetchAdminUserDetails(userId, signal) {
+  const response = await fetch(
+    `/api/admin/users/${encodeURIComponent(userId)}`,
+    { credentials: "same-origin", signal }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load user details.");
+  }
+
+  return result.data;
+}
+
+async function fetchAdminReports(filter, signal) {
+  const query = new URLSearchParams({ filter });
+
+  const response = await fetch(`/api/admin/reports?${query}`, {
+    credentials: "same-origin",
+    signal,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load reports.");
+  }
+
+  return result.data;
+}
+
+async function fetchAdminReportDetails(reportId, signal) {
+  const response = await fetch(
+    `/api/admin/reports/${encodeURIComponent(reportId)}`,
+    { credentials: "same-origin", signal }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not load report details.");
+  }
+
+  return result.data;
+}
+
+async function fetchAdminStores(signal) {
+  const response = await fetch("/api/admin/stores", {
+    credentials: "same-origin",
+    signal,
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not load stores.");
+  }
+
+  const result = await response.json();
+  return result.data;
+}
+
+async function fetchAdminOccasionTypes(signal) {
+  const response = await fetch("/api/admin/occasion-types", {
+    credentials: "same-origin",
+    signal,
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not load occasion types.");
+  }
+
+  const result = await response.json();
+  return result.data;
+}
+
+async function fetchAdminDashboard(signal) {
+  const response = await fetch("/api/admin/dashboard", {
+    credentials: "same-origin",
+    signal,
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not load dashboard.");
+  }
+
+  const result = await response.json();
+  return result.data;
+}
+
+
 export default function AdminPage() {
 
   const navigate = useNavigate();
@@ -38,15 +152,241 @@ export default function AdminPage() {
 
   const [data, setData] = useState(loadAdminData);
   const [page, setPage] = useState("dashboard");
+  const [dashboardResult, setDashboardResult] = useState({
+  data: null,
+  loading: true,
+  error: "",
+});
   const [userQuery, setUserQuery] = useState("");
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersResult, setUsersResult] = useState({
+    rows: [],
+    loading: false,
+    error: "",
+  });
   const [selectedUserId, setSelectedUserId] = useState(null);
+  const [userDetailsResult, setUserDetailsResult] = useState({
+  id: null,
+  user: null,
+  error: "",
+});
   const [reportFilter, setReportFilter] = useState("Open");
+  const [reportsResult, setReportsResult] = useState({
+  rows: [],
+  loading: false,
+  error: "",
+  });
   const [selectedReportId, setSelectedReportId] = useState(null);
+  const [reportDetailsResult, setReportDetailsResult] = useState({
+  id: null,
+  report: null,
+  error: "",
+  });
   const [settingsTab, setSettingsTab] = useState("stores");
+  const [storesRevision, setStoresRevision] = useState(0);
+  const [occasionsRevision, setOccasionsRevision] = useState(0);
+  const [occasionsResult, setOccasionsResult] = useState({
+  rows: [],
+  loading: false,
+  error: "",
+});
+  const [storesResult, setStoresResult] = useState({
+  rows: [],
+  loading: false,
+  error: "",
+});
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState("");
 
   const toastTimer = useRef(null);
+  useEffect(() => {
+  if (page !== "users") return;
+
+  const controller = new AbortController();
+  setUsersResult({ rows: [], loading: true, error: "" });
+
+  async function loadUsers() {
+    try {
+      const rows = await fetchAdminUsers(userQuery, usersPage, controller.signal);
+
+      if (!controller.signal.aborted) {
+        setUsersResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setUsersResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadUsers();
+  return () => controller.abort();
+}, [page, userQuery, usersPage]);
+
+useEffect(() => {
+  if (page !== "users" || selectedUserId === null) return;
+
+  const controller = new AbortController();
+  setUserDetailsResult({ id: selectedUserId, user: null, error: "" });
+
+  async function loadUserDetails() {
+    try {
+      const user = await fetchAdminUserDetails(selectedUserId, controller.signal);
+      if (controller.signal.aborted) return;
+
+      setUserDetailsResult({
+        id: selectedUserId,
+        user: {
+          ...user,
+          role: user.role === "admin" ? "Admin" : "Registry Owner",
+          status: user.status === "suspended" ? "Suspended" : "Active",
+        },
+        error: "",
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      setUserDetailsResult({
+        id: selectedUserId,
+        user: null,
+        error: error.message,
+      });
+    }
+  }
+
+  loadUserDetails();
+  return () => controller.abort();
+}, [page, selectedUserId]);
+
+useEffect(() => {
+  if (page !== "reports") return;
+
+  const controller = new AbortController();
+  setReportsResult({ rows: [], loading: true, error: "" });
+
+  async function loadReports() {
+    try {
+      const rows = await fetchAdminReports(reportFilter, controller.signal);
+
+      if (!controller.signal.aborted) {
+        setReportsResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setReportsResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadReports();
+  return () => controller.abort();
+}, [page, reportFilter]);
+
+
+useEffect(() => {
+  if (page !== "reports" || selectedReportId === null) return;
+
+  const controller = new AbortController();
+
+  async function loadReportDetails() {
+    try {
+      const report = await fetchAdminReportDetails(
+        selectedReportId,
+        controller.signal
+      );
+
+      if (!controller.signal.aborted) {
+        setReportDetailsResult({ id: selectedReportId, report, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setReportDetailsResult({
+          id: selectedReportId,
+          report: null,
+          error: error.message,
+        });
+      }
+    }
+  }
+
+  setReportDetailsResult({ id: selectedReportId, report: null, error: "" });
+  loadReportDetails();
+
+  return () => controller.abort();
+}, [page, selectedReportId]);
+
+
+
+useEffect(() => {
+  if (page !== "settings" || settingsTab !== "stores") return;
+
+  const controller = new AbortController();
+  setStoresResult({ rows: [], loading: true, error: "" });
+
+  async function loadStores() {
+    try {
+      const rows = await fetchAdminStores(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setStoresResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setStoresResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+ }
+
+  loadStores();
+  return () => controller.abort();
+}, [page, settingsTab, storesRevision]);
+useEffect(() => {
+  if (page !== "settings" || settingsTab !== "occasions") return;
+
+  const controller = new AbortController();
+  setOccasionsResult({ rows: [], loading: true, error: "" });
+
+  async function loadOccasions() {
+    try {
+      const rows = await fetchAdminOccasionTypes(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setOccasionsResult({ rows, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setOccasionsResult({ rows: [], loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadOccasions();
+ return () => controller.abort();
+}, [page, settingsTab, occasionsRevision]);
+useEffect(() => {
+  if (page !== "dashboard") return;
+
+  const controller = new AbortController();
+  setDashboardResult({ data: null, loading: true, error: "" });
+
+  async function loadDashboard() {
+    try {
+      const data = await fetchAdminDashboard(controller.signal);
+
+      if (!controller.signal.aborted) {
+        setDashboardResult({ data, loading: false, error: "" });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setDashboardResult({ data: null, loading: false, error: error.message });
+      }
+    }
+  }
+
+  loadDashboard();
+  return () => controller.abort();
+}, [page]);
+
 
   useEffect(() => {
     let active = true;
@@ -79,18 +419,50 @@ export default function AdminPage() {
     catch (error) { notify(error.message || "Something went wrong."); }
   };
 
-  const openReports = data.reports.filter((report) => report.status === "Open").length;
-  const stats = [
-    { label: "Users", value: data.users.length.toLocaleString(), icon: Users, tone: "lavender" },
-    { label: "Wishlists", value: data.registries.length.toLocaleString(), icon: ClipboardList, tone: "mint" },
-    { label: "Gift items", value: data.gifts.length.toLocaleString(), icon: Gift, tone: "peach" },
-    { label: "Open reports", value: openReports.toLocaleString(), icon: ShieldAlert, tone: "purple", action: () => { setReportFilter("Open"); setSelectedReportId(null); setPage("reports"); } },
-  ];
+  const counts = dashboardResult.data?.counts;
+const openReports = counts?.openReports;
 
-  const filteredUsers = useMemo(() => {
-    const q = userQuery.trim().toLowerCase();
-    return data.users.filter((user) => `${user.name} ${user.email}`.toLowerCase().includes(q));
-  }, [data.users, userQuery]);
+const stats = [
+  {
+    label: "Users",
+    value: counts?.users.toLocaleString() ?? "—",
+    icon: Users,
+    tone: "lavender",
+  },
+  {
+    label: "Wishlists",
+    value: counts?.wishlists.toLocaleString() ?? "—",
+    icon: ClipboardList,
+    tone: "mint",
+  },
+  {
+    label: "Gift items",
+    value: counts?.giftItems.toLocaleString() ?? "—",
+    icon: Gift,
+    tone: "peach",
+  },
+  {
+    label: "Open reports",
+    value: openReports?.toLocaleString() ?? "—",
+    icon: ShieldAlert,
+    tone: "purple",
+    action: () => {
+      setReportFilter("Open");
+      setSelectedReportId(null);
+      setPage("reports");
+    },
+  },
+];
+  const listUsers = usersResult.rows.map((user) => ({
+  ...user,
+  status: user.status === "suspended" ? "Suspended" : "Active",
+}));
+
+function changeUserQuery(value) {
+  setUserQuery(value);
+  setUsersPage(1);
+}
+
 
   // Only administrators may open the admin pages. Typing /admin is not enough:
   // logged out → login page; logged in but not an admin → owner Home.
@@ -103,11 +475,16 @@ export default function AdminPage() {
     return <Navigate to="/" replace />;
   }
 
-  const selectedUser = data.users.find((user) => user.id === selectedUserId);
+  const selectedDetails =
+  userDetailsResult.id === selectedUserId ? userDetailsResult : null;
+  const selectedUser = selectedDetails?.user;
   const visibleReports = data.reports
     .filter((report) => reportFilter === "Open" ? report.status === "Open" : report.status === "Closed")
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const selectedReport = data.reports.find((report) => report.id === selectedReportId);
+  const selectedReportDetails =
+  reportDetailsResult.id === selectedReportId ? reportDetailsResult : null;
+
+const selectedReport = selectedReportDetails?.report;
 
   function navTo(id) {
     setPage(id);
@@ -115,45 +492,138 @@ export default function AdminPage() {
     if (id !== "reports") setSelectedReportId(null);
   }
 
-  function suspendUser(userId, reason) {
-      commit(updateUserStatus(data, userId, "Suspended", reason), "Account suspended.");
-      setModal(null);
+  async function requestUserStatusChange(userId, status, reason = "") {
+  const response = await fetch(
+    `/api/admin/users/${encodeURIComponent(userId)}/status`,
+    {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, reason }),
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Could not update account status.");
   }
 
-  function reactivateUser(userId) {
-      commit(updateUserStatus(data, userId, "Active"), "Account reactivated.");
-      setModal(null);
+  return result.data;
+}
+
+ async function changeUserStatus(userId, status, reason = "") {
+  const updated = await requestUserStatusChange(userId, status, reason);
+  const suspended = updated.status === "suspended";
+
+  setUsersResult((current) => ({
+    ...current,
+    rows: current.rows.map((user) =>
+      user.id === updated.id
+        ? { ...user, status: updated.status }
+        : user
+    ),
+  }));
+
+  setUserDetailsResult((current) => {
+    if (current.id !== updated.id || !current.user) return current;
+
+    return {
+      ...current,
+      user: {
+        ...current.user,
+        status: suspended ? "Suspended" : "Active",
+        suspensionReason: updated.suspensionReason,
+      },
+    };
+  });
+
+  notify(suspended ? "Account suspended." : "Account reactivated.");
+  setModal(null);
+}
+
+function suspendUser(userId, reason) {
+  return changeUserStatus(userId, "suspended", reason);
+}
+
+function reactivateUser(userId) {
+  return changeUserStatus(userId, "active");
+}
+ async function decideReport(report, decision, action, reason) {
+  const response = await fetch(
+    `/api/admin/reports/${encodeURIComponent(report.id)}/decision`,
+    {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, action, reason }),
+    }
+  );
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not save the report decision.");
   }
 
-  function decideReport(report, decision, action, reason) {
-      let next = data;
-      if (decision === "resolved" && action === "hide") {
-        if (!report.registryId) throw new Error("This report is not linked to a wishlist.");
-        next = setRegistryHidden(next, report.registryId, true, reason);
-      }
-      if (decision === "resolved" && action === "remove") {
-        if (!report.giftId) throw new Error("This report is not linked to a gift item.");
-        next = deleteGift(next, report.giftId, reason);
-      }
-      next = updateReportStatus(next, report.id, decision, action || "none", reason);
-      commit(next, decision === "resolved" ? "Report resolved." : "Report dismissed.");
-      setModal(null);
-      setSelectedReportId(null);
-  }
+  setReportsResult((current) => ({
+    ...current,
+    rows: current.rows.filter((item) => item.id !== report.id),
+  }));
+  setReportDetailsResult({ id: null, report: null, error: "" });
+  setModal(null);
+  setSelectedReportId(null);
+  notify(decision === "resolved" ? "Report resolved." : "Report dismissed.");
+}
 
-  function restoreRegistry(registryId) {
-    perform(() => {
-      commit(setRegistryHidden(data, registryId, false), "Wishlist restored.");
+  async function restoreRegistry(registryId) {
+  try {
+    const response = await fetch(
+      `/api/admin/registries/${encodeURIComponent(registryId)}/restore`,
+      { method: "PATCH", credentials: "same-origin" }
+    );
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.message || "Could not restore wishlist.");
+    }
+
+    setReportDetailsResult((current) => {
+      if (current.report?.registryId !== registryId) return current;
+
+      return {
+        ...current,
+        report: { ...current.report, isHidden: false },
+      };
     });
+
+    notify("Wishlist restored.");
+  } catch (error) {
+    notify(error.message || "Could not restore wishlist.");
+  }
+}
+
+  async function submitStore(formData) {
+  const isAdding = modal.mode === "add";
+  const path = isAdding
+    ? "/api/admin/stores"
+    : `/api/admin/stores/${encodeURIComponent(modal.record.id)}`;
+
+  const response = await fetch(path, {
+    method: isAdding ? "POST" : "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(formData),
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.message || "Could not save the store.");
   }
 
-  function submitStore(formData) {
-      const next = modal.mode === "add"
-        ? addStore(data, formData)
-        : updateStore(data, modal.record.id, formData);
-      commit(next, modal.mode === "add" ? "Store added." : "Store updated.");
-      setModal(null);
-  }
+  setStoresRevision((current) => current + 1);
+  setModal(null);
+  notify(isAdding ? "Store added." : "Store updated.");
+}
 
   function submitOccasion(formData) {
       const next = modal.mode === "add"
@@ -163,13 +633,57 @@ export default function AdminPage() {
       setModal(null);
   }
 
-  function toggleStore(store) {
-    perform(() => commit(updateStore(data, store.id, { isActive: !store.isActive }), store.isActive ? "Store deactivated." : "Store activated."));
-  }
+  async function toggleStore(store) {
+  const isActive = !store.isActive;
 
-  function toggleOccasion(occasion) {
-    perform(() => commit(updateOccasionType(data, occasion.id, { isActive: !occasion.isActive }), occasion.isActive ? "Occasion type deactivated." : "Occasion type activated."));
+  try {
+    const response = await fetch(
+      `/api/admin/stores/${encodeURIComponent(store.id)}`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      }
+    );
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.message || "Could not update the store status.");
+    }
+
+    setStoresRevision((current) => current + 1);
+    notify(isActive ? "Store activated." : "Store deactivated.");
+  } catch (error) {
+    notify(error.message || "Could not update the store status.");
   }
+}
+
+  async function toggleOccasion(occasion) {
+  const isActive = !occasion.isActive;
+
+  try {
+    const response = await fetch(
+      `/api/admin/occasion-types/${encodeURIComponent(occasion.id)}`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      }
+    );
+
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.message || "Could not update the occasion status.");
+    }
+
+    setOccasionsRevision((current) => current + 1);
+    notify(isActive ? "Occasion type activated." : "Occasion type deactivated.");
+  } catch (error) {
+    notify(error.message || "Could not update the occasion status.");
+  }
+}
 
   return (
     <div className="om-app">
@@ -222,14 +736,113 @@ export default function AdminPage() {
         </header>
 
         <div className="om-content">
-          {page === "dashboard" && <Dashboard data={data} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
-          {page === "users" && (selectedUser
-            ? <UserDetails user={selectedUser} onBack={() => setSelectedUserId(null)} onSuspend={() => setModal({ type: "suspend", user: selectedUser })} onReactivate={() => setModal({ type: "reactivate", user: selectedUser })} />
-            : <UsersPage users={filteredUsers} query={userQuery} onQuery={setUserQuery} onSelect={(id) => setSelectedUserId(id)} />)}
-          {page === "reports" && (selectedReport
-            ? <ReportDetails report={selectedReport} data={data} onBack={() => setSelectedReportId(null)} onResolve={(action) => setModal({ type: "report-action", report: selectedReport, action })} onDismiss={() => setModal({ type: "dismiss", report: selectedReport })} onRestore={restoreRegistry} />
-            : <ReportsPage reports={visibleReports} filter={reportFilter} onFilter={setReportFilter} onSelect={(id) => setSelectedReportId(id)} />)}
-          {page === "settings" && <SettingsPage data={data} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
+          {page === "dashboard" && <Dashboard result={dashboardResult} stats={stats} onNav={navTo} onSettingsTab={setSettingsTab} />}
+          {page === "users" && selectedUserId === null && (
+  <UsersPage
+    users={listUsers}
+    query={userQuery}
+    onQuery={changeUserQuery}
+    onSelect={setSelectedUserId}
+    loading={usersResult.loading}
+    error={usersResult.error}
+  />
+)}
+
+{page === "users" &&
+  selectedUserId === null &&
+  !usersResult.loading &&
+  !usersResult.error &&
+  (usersPage > 1 || listUsers.length === 20) && (
+    <nav className="om-list-toolbar" aria-label="User list pages">
+      <button
+        type="button"
+        className="om-button secondary"
+        disabled={usersPage === 1}
+        onClick={() => setUsersPage((current) => current - 1)}
+      >
+        Previous
+      </button>
+
+      <span>Page {usersPage}</span>
+
+      <button
+        type="button"
+        className="om-button secondary"
+        disabled={listUsers.length < 20}
+        onClick={() => setUsersPage((current) => current + 1)}
+      >
+        Next
+      </button>
+    </nav>
+  )}
+
+{page === "users" && selectedUserId !== null && (
+  selectedUser ? (
+    <UserDetails
+      user={selectedUser}
+      onBack={() => setSelectedUserId(null)}
+      onSuspend={() => setModal({ type: "suspend", user: selectedUser })}
+      onReactivate={() => setModal({ type: "reactivate", user: selectedUser })}
+    />
+  ) : (
+    <section className="om-panel">
+      <button
+        type="button"
+        className="om-back-button"
+        onClick={() => setSelectedUserId(null)}
+      >
+        <ArrowLeft size={14} /> Users
+      </button>
+
+      {selectedDetails?.error ? (
+        <p className="om-form-error" role="alert">{selectedDetails.error}</p>
+      ) : (
+        <p role="status">Loading user details…</p>
+      )}
+    </section>
+  )
+)}
+{page === "reports" && selectedReportId === null && (
+  <ReportsPage
+    reports={reportsResult.rows}
+    loading={reportsResult.loading}
+    error={reportsResult.error}
+    filter={reportFilter}
+    onFilter={setReportFilter}
+    onSelect={setSelectedReportId}
+  />
+)}
+
+{page === "reports" && selectedReportId !== null && (
+  selectedReport ? (
+    <ReportDetails
+      report={selectedReport}
+      onBack={() => setSelectedReportId(null)}
+      onResolve={(action) =>
+        setModal({ type: "report-action", report: selectedReport, action })
+      }
+      onDismiss={() => setModal({ type: "dismiss", report: selectedReport })}
+      onRestore={restoreRegistry}
+    />
+  ) : (
+    <section className="om-panel">
+      <button
+        type="button"
+        className="om-back-button"
+        onClick={() => setSelectedReportId(null)}
+      >
+        <ArrowLeft size={14} /> Reports
+      </button>
+
+      {selectedReportDetails?.error ? (
+        <p className="om-form-error" role="alert">{selectedReportDetails.error}</p>
+      ) : (
+        <p role="status">Loading report details…</p>
+      )}
+    </section>
+  )
+)}
+          {page === "settings" && <SettingsPage data={data} storesResult={storesResult} occasionsResult={occasionsResult} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
         </div>
       </main>
 
@@ -251,8 +864,16 @@ function PageHeading({ eyebrow, title, description, actions }) {
   return <div className="om-page-heading"><div>{eyebrow && <div className="om-eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="om-heading-actions">{actions}</div>}</div>;
 }
 
-function Dashboard({ data, stats, onNav, onSettingsTab }) {
-  const recent = [...data.reports].filter((report) => report.status === "Open").sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 3);
+function Dashboard({ result, stats, onNav, onSettingsTab }) {
+  if (result.loading) {
+    return <p role="status">Loading dashboard…</p>;
+  }
+
+  if (result.error) {
+    return <p className="om-form-error" role="alert">{result.error}</p>;
+  }
+
+  const { counts, recentReports: recent } = result.data;
   return <>
     <PageHeading eyebrow="PLATFORM OVERVIEW" title="Dashboard" description="A quick overview of what’s happening on Omnia." actions={<span className="om-updated"><span /> Updated just now</span>} />
     <section className="om-stat-grid" aria-label="Platform statistics">
@@ -263,22 +884,88 @@ function Dashboard({ data, stats, onNav, onSettingsTab }) {
       {recent.length ? <div className="om-report-preview-list">{recent.map((report) => <button className="om-report-preview" key={report.id} onClick={() => onNav("reports")}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small></span><span className="om-status open">Open</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={<CircleCheck size={20} />} title="All clear" text="There are no open reports to review." />}
     </section>
     <section className="om-panel om-manage-panel"><div className="om-panel-heading"><div><h2>Manage platform</h2><p>Keep supported options up to date.</p></div></div><div className="om-manage-grid">
-      <button className="om-manage-card" onClick={() => { onSettingsTab("stores"); onNav("settings"); }}><span className="om-manage-icon"><Store size={17} /></span><span><b>Supported stores</b><small>{data.stores.filter((store) => store.isActive).length} active stores</small></span><ChevronRight className="om-chevron" size={18} /></button>
-      <button className="om-manage-card" onClick={() => { onSettingsTab("occasions"); onNav("settings"); }}><span className="om-manage-icon"><PartyPopper size={17} /></span><span><b>Occasion types</b><small>{data.occasionTypes.filter((item) => item.isActive).length} active types</small></span><ChevronRight className="om-chevron" size={18} /></button>
+      <button className="om-manage-card" onClick={() => { onSettingsTab("stores"); onNav("settings"); }}><span className="om-manage-icon"><Store size={17} /></span><span><b>Supported stores</b><small>{counts.activeStores} active stores</small></span><ChevronRight className="om-chevron" size={18} /></button>
+      <button className="om-manage-card" onClick={() => { onSettingsTab("occasions"); onNav("settings"); }}><span className="om-manage-icon"><PartyPopper size={17} /></span><span><b>Occasion types</b><small>{counts.activeOccasionTypes} active types</small></span><ChevronRight className="om-chevron" size={18} /></button>
     </div></section>
     <footer className="om-footer">Omnia Admin <span>·</span> Keeping celebrations thoughtful</footer>
   </>;
 }
 
-function UsersPage({ users, query, onQuery, onSelect }) {
-  return <>
-    <PageHeading eyebrow="ACCOUNT MANAGEMENT" title="Users" description="Search and manage registry owner accounts." />
-    <section className="om-panel">
-      <div className="om-list-toolbar"><label className="om-search"><Search size={17} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search by name or email" aria-label="Search users by name or email" /></label><span className="om-result-count">{users.length} {users.length === 1 ? "result" : "results"}</span></div>
-      {users.length ? <div className="om-user-list">{users.map((user) => <button className="om-user-row" key={user.id} onClick={() => onSelect(user.id)}><span className="om-avatar user-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span className="om-user-main"><b>{user.name}</b><small>{user.email}</small></span><span className="om-user-meta"><b>{user.registries}</b><small>Wishlists</small></span><span className={`om-status ${user.status === "Active" ? "active" : "suspended"}`}>{user.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={<Search size={19} />} title="No users match your search." text="Try a different name or email address." />}
-    </section>
-    <p className="om-page-note">Account details include join date, registry count, gift count and account status.</p>
-  </>;
+function UsersPage({ users, query, onQuery, onSelect, loading, error }) {
+  return (
+    <>
+      <PageHeading
+        eyebrow="ACCOUNT MANAGEMENT"
+        title="Users"
+        description="Search and manage registry owner accounts."
+      />
+
+      <section className="om-panel">
+        <div className="om-list-toolbar">
+          <label className="om-search">
+            <Search size={17} />
+            <input
+              value={query}
+              onChange={(event) => onQuery(event.target.value)}
+              placeholder="Search by name or email"
+              aria-label="Search users by name or email"
+            />
+          </label>
+
+          {!loading && !error && (
+            <span className="om-result-count">
+              {users.length} {users.length === 1 ? "result" : "results"} on this page
+            </span>
+          )}
+        </div>
+
+        {loading && <p role="status">Loading users…</p>}
+
+        {error && <p className="om-form-error" role="alert">{error}</p>}
+
+        {!loading && !error && users.length === 0 && (
+          <EmptyState
+            icon={<Search size={19} />}
+            title={query.trim() ? "No users match your search." : "No users found."}
+            text={query.trim() ? "Try a different name or email address." : ""}
+          />
+        )}
+
+        {!loading && !error && users.length > 0 && (
+          <div className="om-user-list">
+            {users.map((user) => (
+              <button
+                type="button"
+                className="om-user-row"
+                key={user.id}
+                onClick={() => onSelect(user.id)}
+              >
+                <span className="om-avatar user-avatar">
+                  {user.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="om-user-main">
+                  <b>{user.name}</b>
+                  <small>{user.email}</small>
+                </span>
+                <span className="om-user-meta">
+                  <b>{user.registries}</b>
+                  <small>Wishlists</small>
+                </span>
+                <span className={`om-status ${user.status === "Active" ? "active" : "suspended"}`}>
+                  {user.status}
+                </span>
+                <ChevronRight className="om-chevron" size={18} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <p className="om-page-note">
+        Account details include join date, registry count, gift count and account status.
+      </p>
+    </>
+  );
 }
 
 function UserDetails({ user, onBack, onSuspend, onReactivate }) {
@@ -297,43 +984,159 @@ function UserDetails({ user, onBack, onSuspend, onReactivate }) {
 
 function Detail({ label, value }) { return <div className="om-detail"><span>{label}</span><b>{value}</b></div>; }
 
-function ReportsPage({ reports, filter, onFilter, onSelect }) {
+function ReportsPage({ reports, filter, onFilter, onSelect, loading, error }) {
   return <>
     <PageHeading eyebrow="SAFETY & MODERATION" title="Reports" description="Review content reported by guests." />
     <section className="om-panel">
       <div className="om-tabs"><button className={filter === "Open" ? "active" : ""} onClick={() => onFilter("Open")}>Open <span>{reports.length && filter === "Open" ? reports.length : ""}</span></button><button className={filter === "Closed" ? "active" : ""} onClick={() => onFilter("Closed")}>Closed</button></div>
-      {reports.length ? <div className="om-report-list">{reports.map((report) => <button className="om-report-row" key={report.id} onClick={() => onSelect(report.id)}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small><small>Reported {formatDate(report.createdAt)}</small></span><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={filter === "Open" ? <CircleCheck size={19} /> : <ClipboardList size={19} />} title={filter === "Open" ? "No open reports" : "No closed reports yet"} text={filter === "Open" ? "New reports will appear here." : "Reviewed reports will appear here."} />}
+      {loading ? (
+  <p role="status">Loading reports…</p>
+) : error ? (
+  <p className="om-form-error" role="alert">{error}</p>
+) : reports.length ?<div className="om-report-list">{reports.map((report) => <button className="om-report-row" key={report.id} onClick={() => onSelect(report.id)}><span className="om-report-symbol"><FlagIcon size={16} /></span><span className="om-report-preview-copy"><b>{report.reportedContent}</b><small>{report.type} · {report.reason}</small><small>Reported {formatDate(report.createdAt)}</small></span><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span><ChevronRight className="om-chevron" size={18} /></button>)}</div> : <EmptyState icon={filter === "Open" ? <CircleCheck size={19} /> : <ClipboardList size={19} />} title={filter === "Open" ? "No open reports" : "No closed reports yet"} text={filter === "Open" ? "New reports will appear here." : "Reviewed reports will appear here."} />}
     </section>
   </>;
 }
 
-function ReportDetails({ report, data, onBack, onResolve, onDismiss, onRestore }) {
-  const registry = data.registries.find((item) => item.id === report.registryId);
-  const gift = data.gifts.find((item) => item.id === report.giftId);
-  return <>
-    <button className="om-back-button" onClick={onBack}><ArrowLeft size={14} /> <span>Reports</span></button>
-    <PageHeading eyebrow="REPORT REVIEW" title="Report details" description="Review the reported content and choose an action." />
-    <div className="om-report-detail-layout">
-      <section className="om-panel om-report-meta"><div className="om-panel-heading"><div><h2>Report information</h2><p>Submitted by a guest.</p></div><span className={`om-status ${report.status === "Open" ? "open" : "closed"}`}>{report.status}</span></div><Detail label="Type" value={report.type} /><Detail label="Reason" value={report.reason} /><Detail label="Reported on" value={formatDate(report.createdAt)} /><Detail label="Reported by" value={report.reporter || "Guest"} />{report.reviewedAt && <Detail label="Reviewed on" value={formatDate(report.reviewedAt)} />}</section>
-      <section className="om-panel om-reported-content"><div className="om-panel-heading"><div><h2>Reported content</h2><p>Context for the moderation decision.</p></div></div><div className="om-content-card"><span className="om-content-symbol">{report.type === "Wishlist" ? <ClipboardList size={18} /> : <Gift size={18} />}</span><div><b>{report.reportedContent}</b><small>{registry ? `Owned by ${registry.ownerName} · ${registry.visibility}` : "Reported gift item"}</small>{gift && <small>SAR {gift.price}</small>}</div></div>{report.status === "Open" ? <div className="om-decision-area"><h3>Decision</h3><button className="om-button danger full" onClick={() => onResolve(report.type === "Wishlist" ? "hide" : "remove")}>{report.type === "Wishlist" ? "Resolve: hide wishlist" : "Resolve: remove gift item"}</button><button className="om-button quiet full" onClick={onDismiss}>Dismiss report</button></div> : <div className="om-decision-result"><span><Check size={15} /></span><div><b>{report.decision === "dismissed" ? "Report dismissed" : "Report resolved"}</b><small>{report.action === "hide" ? "Wishlist hidden" : report.action === "remove" ? "Gift item removed" : "No content action taken"}{report.reviewedBy ? ` · by ${report.reviewedBy}` : ""}</small></div></div>}
-      </section>
-      {registry?.isHidden && <section className="om-info-banner restore-banner"><span>ⓘ</span><div><b>This wishlist is hidden.</b><small>Guests cannot open it. Restore it after the issue has been resolved.</small></div><button className="om-button secondary" onClick={() => onRestore(registry.id)}>Restore wishlist</button></section>}
-    </div>
-  </>;
+function ReportDetails({ report, onBack, onResolve, onDismiss, onRestore }) {
+  const isWishlist = report.type === "Wishlist";
+  const isOpen = report.status === "Open";
+
+  return (
+    <>
+      <button className="om-back-button" onClick={onBack}>
+        <ArrowLeft size={14} /> <span>Reports</span>
+      </button>
+
+      <PageHeading
+        eyebrow="REPORT REVIEW"
+        title="Report details"
+        description="Review the reported content and choose an action."
+      />
+
+      <div className="om-report-detail-layout">
+        <section className="om-panel om-report-meta">
+          <div className="om-panel-heading">
+            <div>
+              <h2>Report information</h2>
+              <p>Submitted by a guest.</p>
+            </div>
+            <span className={`om-status ${isOpen ? "open" : "closed"}`}>
+              {report.status}
+            </span>
+          </div>
+
+          <Detail label="Type" value={report.type} />
+          <Detail label="Reason" value={report.reason} />
+          {report.details && <Detail label="Details" value={report.details} />}
+          <Detail label="Reported on" value={formatDate(report.createdAt)} />
+          <Detail label="Reported by" value={report.reporter || "Guest"} />
+          {report.reviewedAt && (
+            <Detail label="Reviewed on" value={formatDate(report.reviewedAt)} />
+          )}
+        </section>
+
+        <section className="om-panel om-reported-content">
+          <div className="om-panel-heading">
+            <div>
+              <h2>Reported content</h2>
+              <p>Context for the moderation decision.</p>
+            </div>
+          </div>
+
+          <div className="om-content-card">
+            <span className="om-content-symbol">
+              {isWishlist ? <ClipboardList size={18} /> : <Gift size={18} />}
+            </span>
+            <div>
+              <b>{report.reportedContent}</b>
+              {report.visibility && (
+                <small>Wishlist visibility: {report.visibility}</small>
+              )}
+              {!isWishlist && report.priceHalalas != null && (
+                <small>SAR {(report.priceHalalas / 100).toFixed(2)}</small>
+              )}
+            </div>
+          </div>
+
+          {isOpen ? (
+            <div className="om-decision-area">
+              <h3>Decision</h3>
+              <button
+                className="om-button danger full"
+                onClick={() => onResolve(isWishlist ? "hide" : "remove")}
+              >
+                {isWishlist ? "Resolve: hide wishlist" : "Resolve: remove gift item"}
+              </button>
+              <button className="om-button quiet full" onClick={onDismiss}>
+                Dismiss report
+              </button>
+            </div>
+          ) : (
+            <div className="om-decision-result">
+              <span><Check size={15} /></span>
+              <div>
+                <b>{report.decision === "dismissed" ? "Report dismissed" : "Report resolved"}</b>
+                <small>
+                  {report.action === "hide" ? "Wishlist hidden"
+                    : report.action === "remove" ? "Gift item removed"
+                    : "No content action taken"}
+                  {report.reviewedBy && ` · by ${report.reviewedBy}`}
+                </small>
+                {report.decisionNote && (
+                  <Detail label="Decision note" value={report.decisionNote} />
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {report.isHidden && report.registryId && (
+          <section className="om-info-banner restore-banner">
+            <span>ⓘ</span>
+            <div>
+              <b>This wishlist is hidden.</b>
+              <small>Guests cannot open it. Restore it after the issue has been resolved.</small>
+            </div>
+            <button
+              className="om-button secondary"
+              onClick={() => onRestore(report.registryId)}
+            >
+              Restore wishlist
+            </button>
+          </section>
+        )}
+      </div>
+    </>
+  );
 }
 
-function SettingsPage({ data, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
-  const countsByOccasion = data.registries.reduce((counts, registry) => { counts[registry.occasionTypeId] = (counts[registry.occasionTypeId] || 0) + 1; return counts; }, {});
+function SettingsPage({ data, storesResult, occasionsResult, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
+
   return <>
     <PageHeading eyebrow="PLATFORM CONFIGURATION" title="Settings" description="Manage the supported stores and occasion options." />
     <section className="om-panel om-settings-panel">
       <div className="om-tabs settings-tabs"><button className={tab === "stores" ? "active" : ""} onClick={() => onTab("stores")}>Supported stores</button><button className={tab === "occasions" ? "active" : ""} onClick={() => onTab("occasions")}>Occasion types</button></div>
       {tab === "stores" ? <>
         <div className="om-settings-intro"><div><h2>Supported stores</h2><p>Only active stores can be used to auto-fill gift details.</p></div><button className="om-button primary" onClick={() => onAdd("store")}><Plus size={14} /> <span>Add a store</span></button></div>
-        <div className="om-setting-list">{data.stores.map((store) => <div className="om-setting-row" key={store.id}><span className="om-square-icon"><Store size={16} /></span><span className="om-setting-info"><b>{store.name}</b><small>{store.domain}</small></span><span className={`om-status ${store.isActive ? "active" : "inactive"}`}>{store.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("store", store)}>Edit</button><button className="om-kebab" aria-label={`Toggle ${store.name} status`} onClick={() => onToggleStore(store)}>{store.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
+        {storesResult.loading && <p role="status">Loading stores…</p>}
+        {storesResult.error && (
+        <p className="om-form-error" role="alert">{storesResult.error}</p>
+    )}
+        {!storesResult.loading && !storesResult.error && storesResult.rows.length === 0 && (
+        <p>No supported stores yet.</p>
+    )}
+        <div className="om-setting-list">{storesResult.rows.map((store) => <div className="om-setting-row" key={store.id}><span className="om-square-icon"><Store size={16} /></span><span className="om-setting-info"><b>{store.name}</b><small>{store.domain}</small></span><span className={`om-status ${store.isActive ? "active" : "inactive"}`}>{store.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("store", store)}>Edit</button><button className="om-kebab" aria-label={`Toggle ${store.name} status`} onClick={() => onToggleStore(store)}>{store.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
       </> : <>
         <div className="om-settings-intro"><div><h2>Occasion types</h2><p>Types available when owners create a wishlist.</p></div><button className="om-button primary" onClick={() => onAdd("occasion")}><Plus size={14} /> <span>Add a type</span></button></div>
-        <div className="om-setting-list">{data.occasionTypes.map((occasion) => <div className="om-setting-row" key={occasion.id}><span className="om-square-icon"><PartyPopper size={16} /></span><span className="om-setting-info"><b>{occasion.name}</b><small>{countsByOccasion[occasion.id] || 0} wishlists</small></span><span className={`om-status ${occasion.isActive ? "active" : "inactive"}`}>{occasion.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("occasion", occasion)}>Rename</button><button className="om-kebab" aria-label={`Toggle ${occasion.name} status`} onClick={() => onToggleOccasion(occasion)}>{occasion.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
+        {occasionsResult.loading && <p role="status">Loading occasion types…</p>}
+{occasionsResult.error && (
+  <p className="om-form-error" role="alert">{occasionsResult.error}</p>
+)}
+{!occasionsResult.loading && !occasionsResult.error && occasionsResult.rows.length === 0 && (
+  <p>No occasion types yet.</p>
+)}
+        <div className="om-setting-list">{occasionsResult.rows.map((occasion) => <div className="om-setting-row" key={occasion.id}><span className="om-square-icon"><PartyPopper size={16} /></span><span className="om-setting-info"><b>{occasion.name}</b><small>{countsByOccasion[occasion.id] || 0} wishlists</small></span><span className={`om-status ${occasion.isActive ? "active" : "inactive"}`}>{occasion.isActive ? "Active" : "Inactive"}</span><button className="om-small-link" onClick={() => onEdit("occasion", occasion)}>Rename</button><button className="om-kebab" aria-label={`Toggle ${occasion.name} status`} onClick={() => onToggleOccasion(occasion)}>{occasion.isActive ? "Deactivate" : "Activate"}</button></div>)}</div>
       </>}
       <div className="om-info-banner settings-note"><span>ⓘ</span><div><b>Changes apply immediately</b><small>Inactive stores and occasion types are hidden from owner forms. Existing wishlists keep their occasion type.</small></div></div>
     </section>
@@ -351,20 +1154,33 @@ function AdminModal({ modal, onClose, onSuspend, onReactivate, onReportDecision,
   const user = modal.user;
   const report = modal.report;
 
-  function submit(event) {
-    event.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      if (modal.type === "suspend") onSuspend(user.id, reason);
-      else if (modal.type === "reactivate") onReactivate(user.id);
-      else if (modal.type === "report-action") onReportDecision(report, "resolved", modal.action, reason);
-      else if (modal.type === "dismiss") onReportDecision(report, "dismissed", "", reason);
-      else if (modal.type === "store") onStore({ name, domain });
-      else if (modal.type === "occasion") onOccasion({ name });
-    } catch (submissionError) { setError(submissionError.message); }
+  async function submit(event) {
+  event.preventDefault();
+  if (busy) return;
+
+  setError("");
+  setBusy(true);
+
+  try {
+    if (modal.type === "suspend") {
+      await onSuspend(user.id, reason);
+    } else if (modal.type === "reactivate") {
+      await onReactivate(user.id);
+    } else if (modal.type === "report-action") {
+      await onReportDecision(report, "resolved", modal.action, reason);
+    } else if (modal.type === "dismiss") {
+      await onReportDecision(report, "dismissed", "", reason);
+    } else if (modal.type === "store") {
+    await onStore({ name, domain });
+    } else if (modal.type === "occasion") {
+      await onOccasion({ name });
+    }
+  } catch (submissionError) {
+    setError(submissionError.message);
+  } finally {
     setBusy(false);
   }
+}
 
   const isDataForm = modal.type === "store" || modal.type === "occasion";
   const title = modal.type === "suspend" ? "Suspend account?" : modal.type === "reactivate" ? "Reactivate account?" : modal.type === "report-action" ? (modal.action === "hide" ? "Hide wishlist" : "Remove gift item") : modal.type === "dismiss" ? "Dismiss report?" : modal.type === "store" ? (modal.mode === "add" ? "Add a store" : "Edit store") : (modal.mode === "add" ? "Add an occasion type" : "Rename occasion type");
