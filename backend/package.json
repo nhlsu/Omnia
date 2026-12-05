@@ -12,7 +12,9 @@
     "test": "node --test test/*.test.js",
     "setup:local": "node scripts/setupLocal.js",
     "seed:accounts": "node scripts/seedAccounts.js",
-    "test:integration": "node --test test/integration/*.test.js"
+    "test:integration": "node --test test/integration/*.test.js",
+    "seed:owner": "node scripts/seedOwner.js"
+    
   },
   "dependencies": {
     "cheerio": "^1.2.0",
