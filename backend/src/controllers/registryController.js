@@ -5,6 +5,7 @@ import Gift from "../models/Gift.js";
 import OccasionType from "../models/OccasionType.js";
 import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js"; 
 import { getGiftStatus } from "../utils/giftStatus.js";
+import { deleteGiftAndRelated } from "../utils/deleteGiftAndRelated.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -240,8 +241,7 @@ export async function deleteGift(req, res) {
   const gift = await findOwnedGift(req, res);
   if (!gift) return;
 
-  // use shared deleteGiftAndRelated (reservations, contributions, notes in one transaction)
-  await gift.deleteOne();
+  await deleteGiftAndRelated(gift._id);
   sendOk(res, 200, null, "Gift removed.");
 }
 

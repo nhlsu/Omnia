@@ -5,6 +5,7 @@ import request from "supertest";
 import registryRoutes from "../src/routes/registryRoutes.js";
 import fakeOwner from "./helpers/fakeOwner.js";
 import Gift from "../src/models/Gift.js";
+import Reservation from "../src/models/Reservation.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
 const OWNER_A = "11111111-1111-4111-8111-111111111111";
@@ -136,6 +137,16 @@ test("deletes a gift (200)", async () => {
   const added = await addGift(OWNER_A, registryId, { name: "Lamp" });
   const giftId = added.body.data.id;
 
+  // A guest has reserved the gift before the owner deletes it.
+  await Reservation.create({
+    giftId,
+    registryId,
+    displayName: "Sara",
+    email: "sara@example.com",
+    units: 1,
+    code: "ABC123",
+  });
+
   const res = await request(app)
     .delete(`/api/registries/${registryId}/gifts/${giftId}`)
     .set("X-Owner-Id", OWNER_A);
@@ -147,6 +158,9 @@ test("deletes a gift (200)", async () => {
     .get(`/api/registries/${registryId}`)
     .set("X-Owner-Id", OWNER_A);
   assert.equal(registry.body.data.gifts.length, 0);
+
+  // Deleting the gift also removed its reservation.
+  assert.equal(await Reservation.countDocuments({ giftId }), 0);
 });
 
 test("hides another owner's gift from edits and deletes (404)", async () => {
