@@ -4,6 +4,7 @@ import express from "express";
 import request from "supertest";
 import registryRoutes from "../src/routes/registryRoutes.js";
 import fakeOwner from "./helpers/fakeOwner.js";
+import OccasionType from "../src/models/OccasionType.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
 const OWNER_A = "11111111-1111-4111-8111-111111111111";
@@ -90,6 +91,7 @@ test("refuses to publish without an occasion (400)", async () => {
 });
 
 test("publishes once an occasion is set (200)", async () => {
+  await OccasionType.create({ _id: OCCASION, name: "Birthday" });
   const created = await createRegistry(OWNER_A, { name: "My Birthday" });
   const id = created.body.data.id;
 
@@ -140,4 +142,13 @@ test("does not share a draft (409)", async () => {
   const res = await request(app).get(`/api/registries/${id}/share`).set("X-Owner-Id", OWNER_A);
 
   assert.equal(res.status, 409);
+});
+
+test("refuses an occasion the admin turned off (400)", async () => {
+  await OccasionType.create({ _id: OCCASION, name: "Birthday", isActive: false });
+
+  const res = await createRegistry(OWNER_A, { name: "My Birthday", occasionTypeId: OCCASION });
+
+  assert.equal(res.status, 400);
+  assert.ok(res.body.errors.occasionTypeId);
 });

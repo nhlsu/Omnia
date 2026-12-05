@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import Registry from "../models/Registry.js";
 import Gift from "../models/Gift.js";
+import OccasionType from "../models/OccasionType.js";
 import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js"; 
 import { getGiftStatus } from "../utils/giftStatus.js";
 
@@ -51,6 +52,12 @@ async function findOwnedGift(req, res) {
   if (!gift) sendFail(res, 404, "Gift not found.");
   return gift;
 }
+
+// True only if the occasion type exists and the admin hasn't turned it off.
+async function isActiveOccasion(occasionTypeId) {
+  const found = await OccasionType.exists({ _id: occasionTypeId, isActive: true });
+  return found !== null;
+}
 // ----- Registries -----
 
 // [W4] Home: the owner's registries, newest first, with reserved/total units for each card.
@@ -85,9 +92,12 @@ export async function listRegistries(req, res) {
 export async function createRegistry(req, res) {
   const isDraft = req.body?.status !== "published";
   const { value, errors } = validateRegistryInput(req.body, { isDraft });
-  if (hasErrors(errors)) return sendInvalid(res, errors);
 
-  // check occasionTypeId points to an ACTIVE occasion type once the OccasionType model exists.
+  if (value.occasionTypeId && !errors.occasionTypeId && !(await isActiveOccasion(value.occasionTypeId))) {
+    errors.occasionTypeId = "Pick an available occasion type.";
+  }
+
+  if (hasErrors(errors)) return sendInvalid(res, errors);
 
   const registry = await Registry.create({ ...value, ownerId: req.user.id });
   sendOk(res, 201, registry, "Registry created.");
@@ -124,9 +134,18 @@ export async function updateRegistry(req, res) {
     errors.occasionTypeId = "Pick an occasion type before publishing.";
   }
 
-  if (hasErrors(errors)) return sendInvalid(res, errors);
+  // Only check when the occasion is being changed, so older wishlists keep working
+  // if the admin later turns their occasion off.
+  if (
+    "occasionTypeId" in value &&
+    value.occasionTypeId !== null &&
+    !errors.occasionTypeId &&
+    !(await isActiveOccasion(value.occasionTypeId))
+  ) {
+    errors.occasionTypeId = "Pick an available occasion type.";
+  }
 
-  // check occasionTypeId is ACTIVE once the OccasionType model exists.
+  if (hasErrors(errors)) return sendInvalid(res, errors);
 
   registry.set(value);
   await registry.save();
