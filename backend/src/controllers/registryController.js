@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import Registry from "../models/Registry.js";
 import Gift from "../models/Gift.js";
 import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js";
+import { getGiftStatus } from "../utils/giftStatus.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -102,7 +103,12 @@ export async function getRegistry(req, res) {
   if (!registry) return;
 
   const gifts = await Gift.find({ registryId: registry._id }).sort({ createdAt: 1 });
-  sendOk(res, 200, { registry, gifts }, "Registry loaded.");
+  // Pass the document, not its JSON: getGiftStatus needs priceHalalas, which toJSON removes.
+  const giftViews = gifts.map((gift) => ({ ...gift.toJSON(), ...getGiftStatus(gift) }));
+  const totalUnits = gifts.reduce((sum, gift) => sum + gift.quantity, 0);
+  const reservedUnits = gifts.reduce((sum, gift) => sum + gift.reservedUnits, 0);
+  const percent = totalUnits === 0 ? 0 : Math.round((reservedUnits / totalUnits) * 100);
+  sendOk(res, 200, { registry, gifts: giftViews, totalUnits, reservedUnits, percent }, "Registry loaded.");
 }
 
 // [W5][W10] FR-O1 / FR-O7: edit details, change visibility, or publish a draft.
