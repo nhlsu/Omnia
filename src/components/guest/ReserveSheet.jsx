@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { reserveGift } from "../../AppContext.jsx";
+import { reserveGift } from "../../api/guestApi.js";
 import "./ReserveSheet.css";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,6 +19,11 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
   // Error messages: one per field, plus the red banner when someone else was faster
   const [errors, setErrors] = useState({});
   const [conflict, setConflict] = useState("");
+  // Any other server problem (server off, wishlist just hidden...), shown above the button
+  const [formError, setFormError] = useState("");
+
+  // true while waiting for the server: the button is disabled so it can't be sent twice
+  const [isSaving, setIsSaving] = useState(false);
 
   // Close with the Escape key (keyboard users, NFR12)
   useEffect(() => {
@@ -29,7 +34,7 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
     return () => document.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault(); // stop the browser from reloading the page
 
     // STEP 1: check both fields first, so the guest sees every error at once (W14b)
@@ -39,17 +44,19 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
-    // STEP 2: reserve. reserveGift re-checks availability at this exact moment (G4)
+        // STEP 2: reserve on the server. It re-checks availability at this exact moment (G4)
+    setIsSaving(true);
+    setFormError("");
+
     try {
-      const reservation = reserveGift({
-        giftId: gift.id,
+      const { reservation } = await reserveGift(gift.id, {
         displayName: name,
         email,
         units,
         isAnonymous,
       });
 
-      // Go to W15 and carry the details it needs to show
+      // Go to W15 and carry the details it needs to show (same as Phase 4)
       navigate(`/wishlist/${registryId}/reserved`, {
         state: {
           code: reservation.code,
@@ -59,8 +66,18 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
         },
       });
     } catch (error) {
-      setConflict(error.message);
-      onConflict(); // the page reloads the gift so its status is up to date
+      if (error.status === 400) {
+        // the server didn't accept the form: show its messages under each field
+        setErrors({ name: error.errors.displayName, email: error.errors.email });
+      } else if (error.status === 409) {
+        // W14b: someone else was faster. Show the red banner and refresh the gift
+        setConflict(error.message);
+        onConflict();
+      } else {
+        setFormError(error.message);
+      }
+    } finally {
+      setIsSaving(false);   // runs after success OR error
     }
   }
 
@@ -137,8 +154,10 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
           Hide my name from {ownerName || "the owner"}
         </label>
 
-        <button type="submit" className="guest-btn guest-btn--primary" disabled={Boolean(conflict)}>
-          Confirm reservation
+        {formError && <p className="guest-error" role="alert">{formError}</p>}
+
+        <button type="submit" className="guest-btn guest-btn--primary" disabled={Boolean(conflict) || isSaving}>
+          {isSaving ? "Reserving…" : "Confirm reservation"}
         </button>
       </form>
     </div>

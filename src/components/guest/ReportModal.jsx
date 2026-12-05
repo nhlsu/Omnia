@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { submitReport } from "../../AppContext.jsx";
+import { submitReport } from "../../api/guestApi.js";
 import "./ReserveSheet.css"; // same bottom-sheet frame as W14
 import "./ReportModal.css";
 
@@ -18,6 +18,8 @@ function ReportModal({ registryId, giftId, onClose }) {
   const [details, setDetails] = useState("");
   const [error, setError] = useState("");
   const [isSent, setIsSent] = useState(false);
+  // true while the report is on its way (stops a double click)
+  const [isSaving, setIsSaving] = useState(false);
 
   // Close with the Escape key (keyboard users, NFR12)
   useEffect(() => {
@@ -28,14 +30,19 @@ function ReportModal({ registryId, giftId, onClose }) {
     return () => document.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    setIsSaving(true);
 
     try {
-      submitReport({ registryId, giftId, reason, details });
+      // giftId is undefined when the whole wishlist is reported (the server saves null)
+      await submitReport(registryId, { reason, details, giftId });
       setIsSent(true);
     } catch (err) {
-      setError(err.message);
+      // 400 -> the server's message for the field (reason first, then details). Anything else -> its message
+      setError(err.status === 400 ? err.errors.reason || err.errors.details : err.message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -101,8 +108,8 @@ function ReportModal({ registryId, giftId, onClose }) {
               <p className="guest-hint">{details.length} / {DETAILS_LIMIT}</p>
             </div>
 
-            <button type="submit" className="guest-btn guest-btn--primary">
-              Submit report
+            <button type="submit" className="guest-btn guest-btn--primary" disabled={isSaving}>
+              {isSaving ? "Sending…" : "Submit report"}
             </button>
           </>
         )}
