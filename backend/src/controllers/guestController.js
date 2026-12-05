@@ -1,4 +1,3 @@
-import mongoose from "mongoose";
 import { getGiftStatus } from "../utils/giftStatus.js";
 import { halalasToSar, generateReservationCode, createSecretToken, hashToken } from "../utils/guestHelpers.js";
 import { validateReservationInput, validateContributionInput, validateNoteInput, validateReportInput } from "../validators/guestValidators.js";
@@ -6,16 +5,15 @@ import Reservation from "../models/Reservation.js";
 import Contribution from "../models/Contribution.js";
 import Note from "../models/Note.js";
 import Report from "../models/Report.js";
-
-// Registry, Gift, User and OccasionType belong to teammates. We look them up BY NAME when a
-// request comes in, so this works with their real models and with our temporary test models.
-function model(name) {
-  return mongoose.model(name);
-}
+import Registry from "../models/Registry.js";
+import Gift from "../models/Gift.js";
+import { User } from "../models/User.js";
+import OccasionType from "../models/OccasionType.js";
+import { sendReservationEmail } from "../utils/guestEmails.js";
 
 // STEP 1: find a wishlist guests are allowed to open (G1). Returns null if they can't.
 async function findOpenRegistry(registryId) {
-  const registry = await model("Registry").findById(registryId).lean();
+  const registry = await Registry.findById(registryId).lean();
 
   // not found, private, draft, or hidden by an admin -> not available
   if (
@@ -28,7 +26,7 @@ async function findOpenRegistry(registryId) {
   }
 
   // the owner must exist and not be suspended (FR-D3 hides their wishlists)
-  const owner = await model("User").findById(registry.ownerId).lean();
+  const owner = await User.findById(registry.ownerId).lean();
 
   if (!owner || owner.status === "suspended") {
     return null;
@@ -69,8 +67,8 @@ export async function getPublicWishlist(req, res) {
 
   // load the gifts and the occasion name at the same time
   const [gifts, occasion] = await Promise.all([
-    model("Gift").find({ registryId: registry._id }).sort({ createdAt: 1 }).lean(),
-    model("OccasionType").findById(registry.occasionTypeId).lean(),
+    Gift.find({ registryId: registry._id }).sort({ createdAt: 1 }).lean(),
+    OccasionType.findById(registry.occasionTypeId).lean(),
   ]);
 
   // STEP 5: same shape as Phase 4 getGuestWishlist, so the W12 page barely changes.
@@ -94,7 +92,7 @@ export async function getPublicWishlist(req, res) {
 
 // STEP 6: GET /api/public/gifts/:giftId (W13). One gift, only if its wishlist is open to guests (G2)
 export async function getPublicGift(req, res) {
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
@@ -124,7 +122,7 @@ export async function getPublicGift(req, res) {
 // operation, so two guests can never take the same last unit.
 // Returns the updated gift, or null if there aren't enough units (or a group gift started).
 async function claimGiftUnits(giftId, units) {
-  return model("Gift").findOneAndUpdate(
+  return Gift.findOneAndUpdate(
     // condition: this gift, no group gift pledges, AND reservedUnits + units <= quantity
     {
       _id: giftId,
@@ -140,7 +138,7 @@ async function claimGiftUnits(giftId, units) {
 
 // STEP 8: give units back (failed save, or cancel G5). Never lets the counter go below 0.
 async function releaseGiftUnits(giftId, units) {
-  await model("Gift").updateOne(
+  await Gift.updateOne(
     { _id: giftId, reservedUnits: { $gte: units } },
     { $inc: { reservedUnits: -units } }
   );
@@ -167,7 +165,7 @@ async function saveReservationWithCode(details) {
 
 // STEP 10: claimGiftUnits returned null. Read the gift again to explain why (Phase 4 messages)
 async function reservationConflictMessage(giftId) {
-  const latest = await model("Gift").findById(giftId).lean();
+  const latest = await Gift.findById(giftId).lean();
 
   if (latest.pledgedHalalas > 0) {
     return "This gift is a group gift. Join the group gift instead.";
@@ -191,14 +189,16 @@ export async function createReservation(req, res) {
   }
 
   // 2. the gift exists
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
   }
 
   // 3. its wishlist is open to guests
-  if (!(await findOpenRegistry(gift.registryId))) {
+  const found = await findOpenRegistry(gift.registryId);
+
+  if (!found) {
     return wishlistUnavailable(res);
   }
 
@@ -224,7 +224,21 @@ export async function createReservation(req, res) {
     throw error;
   }
 
-  // TODO (with Raghad's email service): email the code and a cancel link to the guest (G4)
+  // Email the code and a cancel link (G4). If the email fails, the reservation STAYS:
+  // the guest still sees the code on W15, and the page tells them to save it.
+  let emailSent = true;
+
+  try {
+    await sendReservationEmail({
+      to: reservation.email,
+      code: reservation.code,
+      registryId: gift.registryId,
+      giftName: gift.name,
+      wishlistName: found.registry.name,
+    });
+  } catch {
+    emailSent = false;
+  }
 
   // 6. 201 Created. W15 shows the code; the guest's own email is fine to send back to them
   res.status(201).json({
@@ -238,6 +252,7 @@ export async function createReservation(req, res) {
         units: reservation.units,
       },
       gift: toPublicGift(updatedGift),
+      emailSent,   // W15 says "we emailed your code" only when this is true
     },
   });
 }
@@ -271,8 +286,8 @@ export async function lookupReservation(req, res) {
 
   // the card shows the gift name and the wishlist name (load both at the same time)
   const [gift, registry] = await Promise.all([
-    model("Gift").findById(reservation.giftId).lean(),
-    model("Registry").findById(reservation.registryId).lean(),
+    Gift.findById(reservation.giftId).lean(),
+    Registry.findById(reservation.registryId).lean(),
   ]);
 
   // no email in the answer: the card doesn't need it
@@ -352,7 +367,7 @@ function pledgeProblem(gift, amountHalalas) {
 // STEP 16: add the amount ATOMICALLY (NFR4): pledged + amount must stay <= price,
 // and the gift must have no reservations. Returns the updated gift, or null.
 async function claimPledge(giftId, amountHalalas) {
-  return model("Gift").findOneAndUpdate(
+  return Gift.findOneAndUpdate(
     {
       _id: giftId,
       reservedUnits: 0,
@@ -365,7 +380,7 @@ async function claimPledge(giftId, amountHalalas) {
 
 // STEP 17: give the amount back if saving the pledge fails. Never below 0.
 async function releasePledge(giftId, amountHalalas) {
-  await model("Gift").updateOne(
+  await Gift.updateOne(
     { _id: giftId, pledgedHalalas: { $gte: amountHalalas } },
     { $inc: { pledgedHalalas: -amountHalalas } }
   );
@@ -382,7 +397,7 @@ export async function createContribution(req, res) {
   }
 
   // 2. the gift exists
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
@@ -404,7 +419,7 @@ export async function createContribution(req, res) {
   const updatedGift = await claimPledge(gift._id, data.amountHalalas);
 
   if (!updatedGift) {
-    const latest = await model("Gift").findById(gift._id).lean();
+    const latest = await Gift.findById(gift._id).lean();
     const message = pledgeProblem(latest, data.amountHalalas) || "Someone just pledged. Please try again.";
     return res.status(409).json({ success: false, message });
   }
@@ -445,7 +460,7 @@ export async function createContribution(req, res) {
 // STEP 19: GET /api/public/gifts/:giftId/contributions (W17, G6, G8)
 // Guests see names even when isAnonymous is true (to coordinate). Only the OWNER's view hides them.
 export async function getGiftContributors(req, res) {
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
@@ -495,7 +510,7 @@ function toPublicNote(note) {
 
 // STEP 21: GET /api/public/gifts/:giftId/notes (W18, G7). Contributors only, never the owner.
 export async function getGiftNotes(req, res) {
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
@@ -529,7 +544,7 @@ export async function addNote(req, res) {
   }
 
   // 2. the gift exists
-  const gift = await model("Gift").findById(req.params.giftId).lean();
+  const gift = await Gift.findById(req.params.giftId).lean();
 
   if (!gift) {
     return res.status(404).json({ success: false, message: "Gift not found." });
@@ -584,7 +599,7 @@ export async function createReport(req, res) {
 
   // 4. a reported gift must belong to THIS wishlist
   if (data.giftId) {
-    const gift = await model("Gift").findOne({ _id: data.giftId, registryId: registry._id }).lean();
+    const gift = await Gift.findOne({ _id: data.giftId, registryId: registry._id }).lean();
 
     if (!gift) {
       return res.status(404).json({ success: false, message: "Gift not found in this wishlist." });
