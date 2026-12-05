@@ -1,7 +1,7 @@
+import { useState, useEffect } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   getCurrentUser,
-  getRegistryWithGifts,
   GIFT_STATUS,
   REGISTRY_STATUS,
   VISIBILITY,
@@ -9,6 +9,7 @@ import {
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import BottomNav from "../../components/owner/BottomNav.jsx";
 import { ImageIcon, ShareIcon, SlidersIcon } from "../../components/owner/icons.jsx";
+import { fetchRegistry } from "../../services/ownerApi.js";
 import "./owner.css";
 import "./WishlistPage.css";
 
@@ -42,14 +43,6 @@ const STATUS_BADGES = {
   },
 };
 
-// Everything W8 needs, or null if the list is missing or not the owner's.
-function loadWishlist(registryId) {
-  try {
-    return getRegistryWithGifts(registryId);
-  } catch {
-    return null;
-  }
-}
 
 // Grey line under a gift's price (W8).
 function giftDetail(gift) {
@@ -75,23 +68,48 @@ function giftDetail(gift) {
 function WishlistPage() {
   const { registryId } = useParams();
   const user = getCurrentUser();
-  const data = loadWishlist(registryId);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchRegistry(registryId)
+      .then((result) => setData(result))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [registryId]);
 
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (!data) {
-    return <Navigate to="/" replace />;
+  if (loading) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p>Loading…</p>
+        </main>
+      </div>
+    );
   }
 
-  const { registry, occasionName, gifts, totalUnits, reservedUnits, percent } = data;
+  if (error) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p className="home__error">{error}</p>
+        </main>
+      </div>
+    );
+  }
+
+  const { registry, occasionName = "", gifts, totalUnits, reservedUnits, percent } = data;
 
   const date = registry.date
     ? new Date(registry.date).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })
     : "";
   const giftCount = `${gifts.length} ${gifts.length === 1 ? "gift" : "gifts"}`;
   const visibilityLabel =

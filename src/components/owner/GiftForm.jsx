@@ -74,14 +74,14 @@ function GiftForm({
     reader.readAsDataURL(file);
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
     try {
-      onSubmit(form);
+      await onSubmit(form);
     } catch (err) {
-      setError(err.message);
+      setError(Object.values(err.errors || {})[0] || err.message);
     }
   }
 

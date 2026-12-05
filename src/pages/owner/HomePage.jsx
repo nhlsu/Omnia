@@ -1,13 +1,14 @@
+import { useState, useEffect } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   getCurrentUser,
-  getOwnerRegistries,
   REGISTRY_STATUS,
   VISIBILITY,
 } from "../../AppContext.jsx";
 import OwnerTopBar from "../../components/owner/OwnerTopBar.jsx";
 import BottomNav from "../../components/owner/BottomNav.jsx";
 import { GiftIcon } from "../../components/owner/icons.jsx";
+import { fetchMyRegistries } from "../../services/ownerApi.js";
 import "./owner.css";
 import "./HomePage.css";
 
@@ -35,15 +36,26 @@ function formatDate(date) {
 function HomePage() {
   const user = getCurrentUser();
 
+  // The owner's wishlists from the API (newest first), plus loading and error state.
+  // Hooks must run before the early return below.
+  const [registries, setRegistries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Load the wishlists once when the page opens.
+  useEffect(() => {
+    fetchMyRegistries()
+      .then((data) => setRegistries(data))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
   // Owner screens need a logged-in user. Logged out → go to the login page.
   if (!user) {
     return <Navigate to="/login" replace />;
   }
 
   const firstName = user.name.split(" ")[0];
-
-  // Get the current owner's wishlists (newest first).
-  const registries = getOwnerRegistries();
 
   return (
     <div className="owner-page">
@@ -74,7 +86,10 @@ function HomePage() {
 
         <h2 className="home__section-title">My wishlists</h2>
 
-        {registries.length === 0 ? (
+        {loading && <p className="home-empty__text">Loading your wishlists…</p>}
+        {error && <p className="home__error">{error}</p>}
+
+        {loading || error ? null : registries.length === 0 ? (
           <div className="home-empty">
             <GiftIcon size={28} />
             <p className="home-empty__title">Your first wish starts here</p>
@@ -102,7 +117,8 @@ function HomePage() {
                   <div className="home-card__info">
                     <p className="home-card__name">{registry.name}</p>
                     <p className="home-card__meta">
-                      {registry.occasionName} · {formatDate(registry.date)} ·{" "}
+                      {registry.occasionName && `${registry.occasionName} · `}
+                      {formatDate(registry.date)} ·{" "}
                       {registry.reservedUnits} of {registry.totalUnits} reserved
                     </p>
                   </div>

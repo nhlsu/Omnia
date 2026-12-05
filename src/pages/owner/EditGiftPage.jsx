@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { getCurrentUser } from "../../AppContext.jsx";
 import {
-  getCurrentUser,
-  getRegistryWithGifts,
-  removeGift,
+  deleteGift,
+  fetchRegistry,
   updateGift,
-} from "../../AppContext.jsx";
+} from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import GiftForm from "../../components/owner/GiftForm.jsx";
 import { AlertIcon, TrashIcon } from "../../components/owner/icons.jsx";
@@ -13,50 +13,86 @@ import "./owner.css";
 import "./AddGiftPage.css";
 import "./EditGiftPage.css";
 
-// The list's gifts (with their summaries), or null if the list is missing or not the owner's.
-function loadGifts(registryId) {
-  try {
-    return getRegistryWithGifts(registryId).gifts;
-  } catch {
-    return null;
-  }
-}
-
 // W9 Edit gift, with the W9b "Remove this gift?" pop-up.
 function EditGiftPage() {
   const navigate = useNavigate();
   const { registryId, giftId } = useParams();
+  const [gift, setGift] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showRemove, setShowRemove] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+  const [removing, setRemoving] = useState(false);
 
-  const gifts = loadGifts(registryId);
-  const gift = gifts?.find((item) => item.id === giftId);
+  useEffect(() => {
+    fetchRegistry(registryId)
+      .then((data) => {
+        const found = data.gifts.find((item) => item.id === giftId);
+        if (!found) {
+          setLoadError("Gift not found.");
+        } else {
+          setGift(found);
+        }
+      })
+      .catch((err) => setLoadError(err.message))
+      .finally(() => setLoading(false));
+  }, [registryId, giftId]);
 
   if (!getCurrentUser()) {
     return <Navigate to="/login" replace />;
   }
-  if (!gift) {
-    return <Navigate to={`/my-wishlists/${registryId}`} replace />;
+  if (loading) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p>Loading…</p>
+        </main>
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div className="owner-page">
+        <main className="owner-content">
+          <p className="home__error">{loadError}</p>
+        </main>
+      </div>
+    );
   }
 
   const minQuantity = Math.max(1, gift.reservedUnits);
 
   // Who would lose something if the gift is removed (W9b sentence).
-  const guestCount = gift.reservedBy.length + gift.contributorCount;
+  const hasGuests = gift.reservedUnits > 0 || gift.pledged > 0;
 
-  function handleSave(values) {
-    updateGift(giftId, values);
+  // Errors (e.g. the 409 "can't go below reserved") are shown by GiftForm.
+  async function handleSave(values) {
+    await updateGift(registryId, giftId, values);
     navigate(`/my-wishlists/${registryId}`);
   }
 
-  function handleRemove() {
-    removeGift(giftId);
-    navigate(`/my-wishlists/${registryId}`);
+  // A failed remove deletes nothing: keep the pop-up open so the owner can retry.
+  async function handleRemove() {
+    setRemoving(true);
+    setRemoveError("");
+    try {
+      await deleteGift(registryId, giftId);
+      navigate(`/my-wishlists/${registryId}`);
+    } catch (err) {
+      if (err.status === 404) {
+        // Already gone (another tab, or an admin): nothing to retry.
+        navigate(`/my-wishlists/${registryId}`);
+        return;
+      }
+      setRemoveError(err.message);
+    } finally {
+      setRemoving(false);
+    }
   }
 
-  const removeMessage =
-    guestCount > 0
-      ? `${guestCount} ${guestCount === 1 ? "guest has" : "guests have"} already reserved “${gift.name}”. Removing it cancels their reservation.`
-      : "This can't be undone.";
+  const removeMessage = hasGuests
+    ? `Guests have already reserved or pledged to “${gift.name}”. Removing it cancels their reservations and pledges.`
+    : "This can't be undone.";
 
   return (
     <div className="owner-page">
@@ -113,17 +149,27 @@ function EditGiftPage() {
 
             <p className="modal__text">{removeMessage}</p>
 
+            {removeError && (
+              <p className="gift__error" role="alert">
+                {removeError}
+              </p>
+            )}
+
             <button
               type="button"
               className="modal__danger"
               onClick={handleRemove}
+              disabled={removing}
             >
               Remove gift
             </button>
             <button
               type="button"
               className="modal__cancel"
-              onClick={() => setShowRemove(false)}
+              onClick={() => {
+                setShowRemove(false);
+                setRemoveError("");
+              }}
             >
               Keep gift
             </button>
