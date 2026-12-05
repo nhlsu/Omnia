@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { CameraIcon, ImageIcon } from "./icons.jsx";
+import { ImageIcon } from "./icons.jsx";
 import "./GiftForm.css";
 
 const MAX_QUANTITY = 20; // W7 note: quantity 1–20
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"]; // W7b note
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024; // W7b note: max 5 MB
 
 // Shared gift form for W7 (variant "auto"), W7b ("manual") and W9 ("edit").
 // - initial:      starting values (fetched details, or the gift being edited)
@@ -53,33 +51,12 @@ function GiftForm({
     setForm({ ...form, isGroupGift: event.target.checked });
   }
 
-  function handlePhoto(event) {
-    const file = event.target.files[0];
-    if (!file) {
-      return;
-    }
-
-    if (!PHOTO_TYPES.includes(file.type)) {
-      setError("Choose a JPG, PNG or WEBP image.");
-      return;
-    }
-
-    if (file.size > PHOTO_MAX_BYTES) {
-      setError("The photo must be 5 MB or smaller.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => setForm({ ...form, imageUrl: reader.result });
-    reader.readAsDataURL(file);
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
     try {
-      await onSubmit(form);
+      await onSubmit({ ...form, imageUrl: form.imageUrl?.trim() || null });
     } catch (err) {
       setError(Object.values(err.errors || {})[0] || err.message);
     }
@@ -90,14 +67,14 @@ function GiftForm({
       {banner}
 
       {variant === "manual" ? (
-        <label className="gift-form__photo-button">
-          <CameraIcon size={18} />
-          {form.imageUrl ? "Change gift photo" : "Add a gift photo (optional)"}
+        <label className="field">
+          <span className="field__label">Image link (optional)</span>
           <input
-            type="file"
-            accept={PHOTO_TYPES.join(",")}
-            onChange={handlePhoto}
-            hidden
+            className="field__input"
+            name="imageUrl"
+            value={form.imageUrl ?? ""}
+            onChange={handleChange}
+            placeholder="https://…"
           />
         </label>
       ) : null}
