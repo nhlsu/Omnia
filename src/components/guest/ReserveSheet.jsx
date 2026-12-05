@@ -49,7 +49,7 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
     setFormError("");
 
     try {
-      const { reservation } = await reserveGift(gift.id, {
+      const { reservation, emailSent } = await reserveGift(gift.id, {
         displayName: name,
         email,
         units,
@@ -63,6 +63,7 @@ function ReserveSheet({ gift, registryId, ownerName, availableUnits, onClose, on
           email: reservation.email,
           giftName: gift.name,
           productUrl: gift.productUrl,
+          emailSent,   // false -> W15 asks the guest to save the code
         },
       });
     } catch (error) {
