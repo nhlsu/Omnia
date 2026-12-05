@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { getCurrentUser, VISIBILITY } from "../../AppContext.jsx";
+import { getCurrentUser, REGISTRY_STATUS, VISIBILITY } from "../../AppContext.jsx";
 import { fetchRegistry, updateRegistry } from "../../services/ownerApi.js";
 import BackHeader from "../../components/owner/BackHeader.jsx";
 import "./owner.css";
@@ -70,8 +70,18 @@ function WishlistSettingsPage() {
   }
 
   async function handleSave() {
+    setError("");
+    const changes = { visibility };
+    // Guests can't open drafts, so choosing a guest-visible option publishes
+    // the draft. The backend rejects this if no occasion type is set yet.
+    if (
+      registry.status === REGISTRY_STATUS.DRAFT &&
+      visibility !== VISIBILITY.PRIVATE
+    ) {
+      changes.status = REGISTRY_STATUS.PUBLISHED;
+    }
     try {
-      await updateRegistry(registryId, { visibility });
+      await updateRegistry(registryId, changes);
       navigate(`/my-wishlists/${registryId}`);
     } catch (err) {
       setError(Object.values(err.errors || {})[0] || err.message);
