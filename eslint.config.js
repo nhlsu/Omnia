@@ -21,4 +21,11 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // The back-end and vite.config.js run on Node, not in the browser (process, Buffer...)
+  {
+    files: ['backend/**/*.js', 'vite.config.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
 ])
