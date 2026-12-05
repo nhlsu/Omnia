@@ -11,11 +11,13 @@ export async function updateAdminUserStatus(userId, input) {
   const options = { projection: { _id: 1 } };
   let user = await users.findOne({ id: userId }, options);
 
-  if (!user && mongoose.isObjectIdOrHexString(userId)) {
-    user = await users.findOne(
-      { _id: new mongoose.Types.ObjectId(userId), id: null },
-      options
-    );
+  if (!user) {
+    // Users may store their ID in _id as a UUID string or as an ObjectId.
+    const ids = [userId];
+    if (mongoose.isObjectIdOrHexString(userId)) {
+      ids.push(new mongoose.Types.ObjectId(userId));
+    }
+    user = await users.findOne({ id: null, _id: { $in: ids } }, options);
   }
 
   if (!user) return null;
