@@ -5,6 +5,8 @@ import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/authRoutes.js";
 
+import { sendError } from "./utils/apiResponse.js";
+
 // Create and configure the Express application
 export function createApp() {
   const app = express();
@@ -18,7 +20,9 @@ export function createApp() {
     !Number.isSafeInteger(trustProxyHops) ||
     trustProxyHops < 0
   ) {
-    throw new Error("Invalid TRUST_PROXY_HOPS configuration.");
+    throw new Error(
+      "Invalid TRUST_PROXY_HOPS configuration."
+    );
   }
 
   app.set("trust proxy", trustProxyHops);
@@ -37,7 +41,8 @@ export function createApp() {
 
   // Health check endpoint
   app.get("/api/health", (req, res) => {
-    const connected = mongoose.connection.readyState === 1;
+    const connected =
+      mongoose.connection.readyState === 1;
 
     res.status(connected ? 200 : 503).json({
       server: "running",
@@ -52,18 +57,77 @@ export function createApp() {
 
   // Handle unknown routes
   app.use((req, res) => {
-    res.status(404).json({
-      message: "Route not found",
-    });
+    res.set("Cache-Control", "no-store");
+
+    return sendError(
+      res,
+      404,
+      "Route not found"
+    );
   });
 
-  // Handle request errors
+  // Centralized error handling
   app.use((error, req, res, next) => {
-    const invalidJson = error.type === "entity.parse.failed";
 
-    res.status(invalidJson ? 400 : 500).json({
-      message: invalidJson ? "Invalid JSON" : "Server error",
-    });
+    // Delegate errors when the response has already started
+    if (res.headersSent) {
+      return next(error);
+    }
+
+    // Prevent caching of error responses
+    res.set("Cache-Control", "no-store");
+
+    // Handle malformed JSON
+    if (error.type === "entity.parse.failed") {
+      return sendError(
+        res,
+        400,
+        "Invalid JSON"
+      );
+    }
+
+    // Handle oversized request bodies
+    if (error.type === "entity.too.large") {
+      return sendError(
+        res,
+        413,
+        "Request body too large"
+      );
+    }
+
+    // Handle unsupported encodings and character sets
+    if (
+      error.type === "encoding.unsupported" ||
+      error.type === "charset.unsupported"
+    ) {
+      return sendError(
+        res,
+        415,
+        "Unsupported request format"
+      );
+    }
+
+    // Handle incomplete or malformed request bodies
+    if (
+      error.type === "request.aborted" ||
+      error.type === "request.size.invalid"
+    ) {
+      return sendError(
+        res,
+        400,
+        "Invalid request body"
+      );
+    }
+
+    // Log unexpected errors without exposing sensitive data
+    console.error("Unexpected server error.");
+
+    // Return a generic response to the client
+    return sendError(
+      res,
+      500,
+      "Server error"
+    );
   });
 
   return app;
