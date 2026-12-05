@@ -9,6 +9,7 @@ import Registry from "../models/Registry.js";
 import Gift from "../models/Gift.js";
 import { User } from "../models/User.js";
 import OccasionType from "../models/OccasionType.js";
+import { sendReservationEmail } from "../utils/guestEmails.js";
 
 // STEP 1: find a wishlist guests are allowed to open (G1). Returns null if they can't.
 async function findOpenRegistry(registryId) {
@@ -195,7 +196,9 @@ export async function createReservation(req, res) {
   }
 
   // 3. its wishlist is open to guests
-  if (!(await findOpenRegistry(gift.registryId))) {
+  const found = await findOpenRegistry(gift.registryId);
+
+  if (!found) {
     return wishlistUnavailable(res);
   }
 
@@ -221,7 +224,21 @@ export async function createReservation(req, res) {
     throw error;
   }
 
-  // TODO (with Raghad's email service): email the code and a cancel link to the guest (G4)
+  // Email the code and a cancel link (G4). If the email fails, the reservation STAYS:
+  // the guest still sees the code on W15, and the page tells them to save it.
+  let emailSent = true;
+
+  try {
+    await sendReservationEmail({
+      to: reservation.email,
+      code: reservation.code,
+      registryId: gift.registryId,
+      giftName: gift.name,
+      wishlistName: found.registry.name,
+    });
+  } catch {
+    emailSent = false;
+  }
 
   // 6. 201 Created. W15 shows the code; the guest's own email is fine to send back to them
   res.status(201).json({
@@ -235,6 +252,7 @@ export async function createReservation(req, res) {
         units: reservation.units,
       },
       gift: toPublicGift(updatedGift),
+      emailSent,   // W15 says "we emailed your code" only when this is true
     },
   });
 }

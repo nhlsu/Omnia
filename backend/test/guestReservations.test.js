@@ -211,3 +211,27 @@ test("two cancel requests at the same time give the units back only once", async
   const saved = await Gift.findById(gift._id);
   assert.equal(saved.reservedUnits, 1);
 });
+
+// ---------- Reservation email (G4) ----------
+
+// TEST 12: a failed email never cancels the reservation; test mode "sends" it
+test("reports whether the reservation email was sent, and a failed email keeps the reservation", async () => {
+  const gift = await createGift({ quantity: 2 });
+
+  // no email settings -> sendEmail fails -> emailSent is false, but the reservation is saved
+  delete process.env.EMAIL_MODE;
+  const withoutEmail = await reserve(gift._id, { email: "sara@test.com" });
+
+  assert.equal(withoutEmail.status, 201);
+  assert.equal(withoutEmail.body.data.emailSent, false);
+
+  // Raghad's offline test mode builds the email without sending it -> emailSent is true
+  process.env.EMAIL_MODE = "test";
+
+  try {
+    const withEmail = await reserve(gift._id, { email: "noura@test.com" });
+    assert.equal(withEmail.body.data.emailSent, true);
+  } finally {
+    delete process.env.EMAIL_MODE;   // put it back so other tests are not affected
+  }
+});
