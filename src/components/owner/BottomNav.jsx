@@ -1,17 +1,27 @@
 import { NavLink } from "react-router-dom";
-import { getOwnerRegistries } from "../../AppContext.jsx";
+import { useEffect, useState } from "react";
+import { fetchMyRegistries } from "../../services/ownerApi.js";
 import { GiftIcon, HomeIcon, UserIcon } from "./icons.jsx";
 import "./BottomNav.css";
 
 // Bottom tabs on owner screens (W4, W8, W26).
 function BottomNav() {
-  // getOwnerRegistries() is already sorted newest first.
+  // fetchMyRegistries() returns the list newest first.
   // "My lists" opens the newest wishlist (W8). With no lists yet, it opens
   // Create wishlist (W5), so it never points at "/" and Home stays the only active tab.
-  const registries = getOwnerRegistries();
-  const myListsPath = registries.length
-    ? `/my-wishlists/${registries[0].id}`
-    : "/my-wishlists/new";
+  const [myListsPath, setMyListsPath] = useState("/my-wishlists/new");
+
+  useEffect(() => {
+    fetchMyRegistries()
+      .then((registries) => {
+        if (registries?.length) {
+          setMyListsPath(`/my-wishlists/${registries[0].id}`);
+        }
+      })
+      .catch(() => {
+        // Keep "/my-wishlists/new" if loading fails.
+      });
+  }, []);
 
   function tabClass({ isActive }) {
     return isActive
