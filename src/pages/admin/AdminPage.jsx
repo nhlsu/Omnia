@@ -143,10 +143,13 @@ export default function AdminPage() {
 
   const navigate = useNavigate();
   const [showAccountMenu, setShowAccountMenu] = useState(false);
-  function handleLogout() {
-    logoutUser();
-    navigate("/login", { replace: true });
-}
+  async function handleLogout() {
+    try {
+      await logoutUser();
+    } finally {
+      navigate("/login", { replace: true });
+    }
+  }
 
 
   const [data, setData] = useState(loadAdminData);
@@ -493,7 +496,7 @@ const selectedReport = selectedReportDetails?.report;
     {
       method: "PATCH",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
       body: JSON.stringify({ status, reason }),
     }
   );
@@ -550,7 +553,7 @@ function reactivateUser(userId) {
     {
       method: "PATCH",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
       body: JSON.stringify({ decision, action, reason }),
     }
   );
@@ -574,7 +577,7 @@ function reactivateUser(userId) {
   try {
     const response = await fetch(
       `/api/admin/registries/${encodeURIComponent(registryId)}/restore`,
-      { method: "PATCH", credentials: "same-origin" }
+      { method: "PATCH", credentials: "same-origin", headers: { "X-Omnia-CSRF": "1" } }
     );
 
     if (!response.ok) {
@@ -606,7 +609,7 @@ function reactivateUser(userId) {
   const response = await fetch(path, {
     method: isAdding ? "POST" : "PATCH",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
     body: JSON.stringify(formData),
   });
 
@@ -629,7 +632,7 @@ function reactivateUser(userId) {
   const response = await fetch(path, {
     method: isAdding ? "POST" : "PATCH",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
     body: JSON.stringify(formData),
   });
 
@@ -652,7 +655,7 @@ function reactivateUser(userId) {
       {
         method: "PATCH",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
         body: JSON.stringify({ isActive }),
       }
     );
@@ -678,7 +681,7 @@ function reactivateUser(userId) {
       {
         method: "PATCH",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Omnia-CSRF": "1" },
         body: JSON.stringify({ isActive }),
       }
     );

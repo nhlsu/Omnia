@@ -65,7 +65,7 @@ export function createApp() {
   app.use("/api/products", requireAuth, requireOwner, csrfProtection, productRoutes);
     app.use("/api/occasion-types", requireAuth, occasionTypeRoutes); 
   app.use("/api/public", guestRoutes);
-  app.use("/api/admin", requireAuth, adminRoutes);
+  app.use("/api/admin", requireAuth, csrfProtection, adminRoutes);
   app.use("/api/occasion-types", occasionTypeRoutes);
 
   // Handle unknown routes
