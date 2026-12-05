@@ -63,7 +63,7 @@ export function createApp() {
   app.use("/api/registries", requireAuth, requireOwner, csrfProtection, registryRoutes);
   app.use("/api/products", requireAuth, requireOwner, csrfProtection, productRoutes);
   app.use("/api/public", guestRoutes);
-  app.use("/api/admin", requireAuth, csrfProtection, adminRoutes);
+  app.use("/api/admin", requireAuth, adminRoutes);
 
   // Handle unknown routes
   app.use((req, res) => {
