@@ -33,3 +33,10 @@ export function updateRegistry(registryId, changes) {
 export function fetchShareLink(registryId) {
   return request(`/registries/${registryId}/share`);
 }
+export function fetchOccasionTypes() {
+  return request("/occasion-types");
+}
+
+export function createRegistry(registry) {
+  return request("/registries", { method: "POST", body: registry });
+}
