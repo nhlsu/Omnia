@@ -1,7 +1,7 @@
 import { Navigate, useNavigate } from "react-router-dom";
 import { getCurrentUser, logoutUser } from "../../AppContext";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Bell, Check, ChevronRight,
   CircleCheck, ClipboardList, Gift, LayoutDashboard, MoreHorizontal,
@@ -9,10 +9,6 @@ import {
   X,
 } from "lucide-react";
 import "./AdminPage.css";
-import {
-   addStore, loadAdminData,
-  updateStore,
-} from "./adminStore";
 
 const navItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -152,7 +148,6 @@ export default function AdminPage() {
   }
 
 
-  const [data, setData] = useState(loadAdminData);
   const [page, setPage] = useState("dashboard");
   const [dashboardResult, setDashboardResult] = useState({
   data: null,
@@ -205,7 +200,6 @@ export default function AdminPage() {
   if (page !== "users") return;
 
   const controller = new AbortController();
-  setUsersResult({ rows: [], loading: true, error: "" });
 
   async function loadUsers() {
     try {
@@ -221,7 +215,11 @@ export default function AdminPage() {
     }
   }
 
-  loadUsers();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setUsersResult({ rows: [], loading: true, error: "" });
+    loadUsers();
+  });
   return () => controller.abort();
 }, [page, userQuery, usersPage]);
 
@@ -229,7 +227,6 @@ useEffect(() => {
   if (page !== "users" || selectedUserId === null) return;
 
   const controller = new AbortController();
-  setUserDetailsResult({ id: selectedUserId, user: null, error: "" });
 
   async function loadUserDetails() {
     try {
@@ -256,7 +253,11 @@ useEffect(() => {
     }
   }
 
-  loadUserDetails();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setUserDetailsResult({ id: selectedUserId, user: null, error: "" });
+    loadUserDetails();
+  });
   return () => controller.abort();
 }, [page, selectedUserId]);
 
@@ -264,7 +265,6 @@ useEffect(() => {
   if (page !== "reports") return;
 
   const controller = new AbortController();
-  setReportsResult({ rows: [], loading: true, error: "" });
 
   async function loadReports() {
     try {
@@ -280,7 +280,11 @@ useEffect(() => {
     }
   }
 
-  loadReports();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setReportsResult({ rows: [], loading: true, error: "" });
+    loadReports();
+  });
   return () => controller.abort();
 }, [page, reportFilter]);
 
@@ -311,8 +315,11 @@ useEffect(() => {
     }
   }
 
-  setReportDetailsResult({ id: selectedReportId, report: null, error: "" });
-  loadReportDetails();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setReportDetailsResult({ id: selectedReportId, report: null, error: "" });
+    loadReportDetails();
+  });
 
   return () => controller.abort();
 }, [page, selectedReportId]);
@@ -323,7 +330,6 @@ useEffect(() => {
   if (page !== "settings" || settingsTab !== "stores") return;
 
   const controller = new AbortController();
-  setStoresResult({ rows: [], loading: true, error: "" });
 
   async function loadStores() {
     try {
@@ -339,14 +345,17 @@ useEffect(() => {
     }
  }
 
-  loadStores();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setStoresResult({ rows: [], loading: true, error: "" });
+    loadStores();
+  });
   return () => controller.abort();
 }, [page, settingsTab, storesRevision]);
 useEffect(() => {
   if (page !== "settings" || settingsTab !== "occasions") return;
 
   const controller = new AbortController();
-  setOccasionsResult({ rows: [], loading: true, error: "" });
 
   async function loadOccasions() {
     try {
@@ -362,14 +371,17 @@ useEffect(() => {
     }
   }
 
-  loadOccasions();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setOccasionsResult({ rows: [], loading: true, error: "" });
+    loadOccasions();
+  });
  return () => controller.abort();
 }, [page, settingsTab, occasionsRevision]);
 useEffect(() => {
   if (page !== "dashboard") return;
 
   const controller = new AbortController();
-  setDashboardResult({ data: null, loading: true, error: "" });
 
   async function loadDashboard() {
     try {
@@ -385,26 +397,17 @@ useEffect(() => {
     }
   }
 
-  loadDashboard();
+  queueMicrotask(() => {
+    if (controller.signal.aborted) return;
+    setDashboardResult({ data: null, loading: true, error: "" });
+    loadDashboard();
+  });
   return () => controller.abort();
 }, [page]);
 
 
   useEffect(() => {
-    let active = true;
-    const refresh = () => queueMicrotask(() => {
-      if (active) setData(loadAdminData());
-    });
-    window.addEventListener("omnia:data-changed", refresh);
-    window.addEventListener("storage", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      active = false;
-      window.removeEventListener("omnia:data-changed", refresh);
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("focus", refresh);
-      window.clearTimeout(toastTimer.current);
-    };
+    return () => window.clearTimeout(toastTimer.current);
   }, []);
 
   const notify = (message) => {
@@ -412,11 +415,6 @@ useEffect(() => {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 2800);
   };
-  const perform = (callback) => {
-    try { callback(); }
-    catch (error) { notify(error.message || "Something went wrong."); }
-  };
-
   const counts = dashboardResult.data?.counts;
 const openReports = counts?.openReports;
 
@@ -476,9 +474,6 @@ function changeUserQuery(value) {
   const selectedDetails =
   userDetailsResult.id === selectedUserId ? userDetailsResult : null;
   const selectedUser = selectedDetails?.user;
-  const visibleReports = data.reports
-    .filter((report) => reportFilter === "Open" ? report.status === "Open" : report.status === "Closed")
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const selectedReportDetails =
   reportDetailsResult.id === selectedReportId ? reportDetailsResult : null;
 
@@ -855,7 +850,7 @@ function reactivateUser(userId) {
     </section>
   )
 )}
-          {page === "settings" && <SettingsPage data={data} storesResult={storesResult} occasionsResult={occasionsResult} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
+          {page === "settings" && <SettingsPage storesResult={storesResult} occasionsResult={occasionsResult} tab={settingsTab} onTab={setSettingsTab} onAdd={(type) => setModal({ type, mode: "add" })} onEdit={(type, record) => setModal({ type, mode: "edit", record })} onToggleStore={toggleStore} onToggleOccasion={toggleOccasion} />}
         </div>
       </main>
 
@@ -1124,7 +1119,7 @@ function ReportDetails({ report, onBack, onResolve, onDismiss, onRestore }) {
   );
 }
 
-function SettingsPage({ data, storesResult, occasionsResult, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
+function SettingsPage({ storesResult, occasionsResult, tab, onTab, onAdd, onEdit, onToggleStore, onToggleOccasion }) {
 
   return <>
     <PageHeading eyebrow="PLATFORM CONFIGURATION" title="Settings" description="Manage the supported stores and occasion options." />
