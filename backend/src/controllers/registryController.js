@@ -1,11 +1,8 @@
-// Handlers for the Registry Owner API (FR-O1, FR-O3..O7). Wired up in routes/registryRoutes.js.
-// Every handler works only on registries owned by req.user (set by the auth middleware).
-// Another owner's registry answers 404, the same as a missing one, so ids can't be probed.
 
 import mongoose from "mongoose";
 import Registry from "../models/Registry.js";
 import Gift from "../models/Gift.js";
-import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js";
+import { validateRegistryInput, validateGiftInput } from "../validators/ownerValidators.js"; 
 import { getGiftStatus } from "../utils/giftStatus.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,7 +51,6 @@ async function findOwnedGift(req, res) {
   if (!gift) sendFail(res, 404, "Gift not found.");
   return gift;
 }
-
 // ----- Registries -----
 
 // [W4] Home: the owner's registries, newest first, with reserved/total units for each card.
@@ -103,7 +99,6 @@ export async function getRegistry(req, res) {
   if (!registry) return;
 
   const gifts = await Gift.find({ registryId: registry._id }).sort({ createdAt: 1 });
-  // Pass the document, not its JSON: getGiftStatus needs priceHalalas, which toJSON removes.
   const giftViews = gifts.map((gift) => ({ ...gift.toJSON(), ...getGiftStatus(gift) }));
   const totalUnits = gifts.reduce((sum, gift) => sum + gift.quantity, 0);
   const reservedUnits = gifts.reduce((sum, gift) => sum + gift.reservedUnits, 0);
