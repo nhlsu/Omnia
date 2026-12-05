@@ -3,17 +3,26 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import authRoutes from "./routes/authRoutes.js";
 import registryRoutes from "./routes/registryRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import guestRoutes from "./routes/guestRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import occasionTypeRoutes from "./routes/occasionTypeRoutes.js";
+
 import { requireAuth } from "./middleware/requireAuth.js";
 import { requireOwner } from "./middleware/requireOwner.js";
 import { csrfProtection } from "./middleware/csrfProtection.js";
 
 import { sendError } from "./utils/apiResponse.js";
-import occasionTypeRoutes from "./routes/occasionTypeRoutes.js";
+
+// Locate the frontend production build
+const frontendDist = fileURLToPath(
+  new URL("../../dist/", import.meta.url)
+);
 
 // Create and configure the Express application
 export function createApp() {
@@ -61,12 +70,52 @@ export function createApp() {
   // Authentication API routes
   app.use("/api/auth", authRoutes);
 
+  // Registry Owner API routes
   app.use("/api/registries", requireAuth, requireOwner, csrfProtection, registryRoutes);
+
   app.use("/api/products", requireAuth, requireOwner, csrfProtection, productRoutes);
-    app.use("/api/occasion-types", requireAuth, occasionTypeRoutes); 
+
+  app.use("/api/occasion-types", requireAuth, occasionTypeRoutes);
+
+  // Guest API routes
   app.use("/api/public", guestRoutes);
+
+  // Administrator API routes
   app.use("/api/admin", requireAuth, csrfProtection, adminRoutes);
+
   app.use("/api/occasion-types", occasionTypeRoutes);
+
+  // Handle unknown API routes
+  app.use("/api", (req, res) => {
+    res.set("Cache-Control", "no-store");
+
+    return sendError(
+      res,
+      404,
+      "Route not found"
+    );
+  });
+
+  // Serve the React frontend in production
+  if (process.env.NODE_ENV === "production") {
+    app.use(express.static(frontendDist));
+
+    // Support React Router and direct page navigation
+    app.get("/{*splat}", (req, res, next) => {
+      if (
+        !req.accepts("html") ||
+        path.extname(req.path)
+      ) {
+        return next();
+      }
+
+      res.set("Cache-Control", "no-cache");
+
+      return res.sendFile(
+        path.join(frontendDist, "index.html")
+      );
+    });
+  }
 
   // Handle unknown routes
   app.use((req, res) => {
