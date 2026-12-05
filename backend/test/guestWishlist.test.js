@@ -4,7 +4,10 @@ import express from "express";
 import request from "supertest";
 import guestRoutes from "../src/routes/guestRoutes.js";
 import Report from "../src/models/Report.js";
-import { User, Registry, Gift, OccasionType } from "./helpers/sharedModels.js";
+import { User } from "../src/models/User.js";
+import Registry from "../src/models/Registry.js";
+import Gift from "../src/models/Gift.js";
+import OccasionType from "../src/models/OccasionType.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
 // A small app with ONLY the guest routes, mounted like server.js will mount them
@@ -21,8 +24,16 @@ let ownerCount = 0;   // gives every test owner a different email (emails are un
 // Make an owner, an occasion, a published wishlist and two gifts.
 // registryChanges / ownerChanges let each test change one thing (e.g. { visibility: "private" })
 async function createWishlist(registryChanges = {}, ownerChanges = {}) {
-const owner = await User.create({ name: "Elham Moafa", email: `elham${++ownerCount}@test.com`, ...ownerChanges });
-  const occasion = await OccasionType.create({ name: "Birthday" });
+  const owner = await User.create({
+    name: "Elham Moafa",
+    email: `elham${++ownerCount}@test.com`,
+    passwordHash: "test-hash",   // the real User model requires it; guests never log in, so any text works
+    ...ownerChanges,
+  });
+  // OccasionType names are unique, so reuse "Birthday" if this test already made it
+  const occasion =
+    (await OccasionType.findOne({ name: "Birthday" })) ||
+    (await OccasionType.create({ name: "Birthday" }));
   const registry = await Registry.create({
     ownerId: owner._id,
     name: "Elham's birthday",

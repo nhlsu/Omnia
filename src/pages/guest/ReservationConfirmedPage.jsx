@@ -61,10 +61,17 @@ function ReservationConfirmedPage() {
             <rect x="2" y="4" width="20" height="16" rx="2" />
             <path d="m22 7-10 6L2 7" />
           </svg>
-          <div>
-            <strong>Sent to {details.email}</strong>
-            <p>We emailed your code and a cancel link so you can keep them safe.</p>
-          </div>
+{details.emailSent ? (
+            <div>
+              <strong>Sent to {details.email}</strong>
+              <p>We emailed your code and a cancel link so you can keep them safe.</p>
+            </div>
+          ) : (
+            <div>
+              <strong>We couldn't email your code</strong>
+              <p>Please write it down or take a screenshot now. You'll need it to cancel.</p>
+            </div>
+          )}
         </div>
 
         {details.productUrl && (

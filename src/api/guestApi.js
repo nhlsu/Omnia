@@ -1,6 +1,12 @@
-// Where the backend runs. Locally: localhost:5000. In Phase 6 we set VITE_API_URL to the live URL.
+// Where the backend runs (same rule as src/services/apiClient.js):
+// - VITE_API_URL if it is set
+// - live site (npm run build): "" -> same website, e.g. fetch("/api/public/...")
+// - your computer (npm run dev): http://localhost:5000
 // VITE_ variables are public, so only the URL goes here, never secrets.
-const API_URL = import.meta.env?.VITE_API_URL || "http://localhost:5000";
+const API_URL = (
+  import.meta.env?.VITE_API_URL?.trim() ||
+  (import.meta.env?.PROD ? "" : "http://localhost:5000")
+).replace(/\/+$/, "");
 
 // Send a request to our backend and return its JSON.
 // Throws an Error (like Phase 4 functions did) so pages can keep using try / catch.

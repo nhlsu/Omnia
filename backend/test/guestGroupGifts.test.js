@@ -6,7 +6,9 @@ import guestRoutes from "../src/routes/guestRoutes.js";
 import Contribution from "../src/models/Contribution.js";
 import Note from "../src/models/Note.js";
 import { hashToken } from "../src/utils/guestHelpers.js";
-import { User, Registry, Gift } from "./helpers/sharedModels.js";
+import { User } from "../src/models/User.js";
+import Registry from "../src/models/Registry.js";
+import Gift from "../src/models/Gift.js";
 import { startTestDatabase, clearTestDatabase, stopTestDatabase } from "./helpers/testDatabase.js";
 
 const app = express();
@@ -21,7 +23,11 @@ let ownerCount = 0;
 
 // A published wishlist with ONE group gift that costs SAR 200 (20000 halalas)
 async function createGroupGift(giftChanges = {}, registryChanges = {}) {
-  const owner = await User.create({ name: "Elham Moafa", email: `elham${++ownerCount}@test.com` });
+  const owner = await User.create({
+  name: "Elham Moafa",
+  email: `elham${++ownerCount}@test.com`,
+  passwordHash: "test-hash",   // the real User model requires it; guests never log in
+  });
   const registry = await Registry.create({
     ownerId: owner._id,
     name: "Elham's birthday",
