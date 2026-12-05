@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 import crypto from "node:crypto";
 
@@ -50,17 +51,17 @@ const userSchema = new mongoose.Schema(
 
     // Reason for account suspension
     suspensionReason: {
-        type: String,
-        default: "",
-        trim: true,
-        maxlength: 200,
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 200,
     },
 
-// Version used to invalidate authentication tokens
+    // Version used to invalidate authentication tokens
     tokenVersion: {
-        type: Number,
-        default: 0,
-        min: 0,
+      type: Number,
+      default: 0,
+      min: 0,
     },
 
     // Track unsuccessful login attempts
@@ -74,6 +75,20 @@ const userSchema = new mongoose.Schema(
     lockedUntil: {
       type: Date,
       default: null,
+    },
+
+    // Store the hashed password reset token
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    // Track when the password reset token expires
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
     },
   },
   {
