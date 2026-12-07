@@ -34,7 +34,7 @@ Live site: https://omnia-c79k.onrender.com
 | C01 | Raghad | ChatGPT (GPT-6.2) | Serving the React build from Express, setting up Brevo production email, and creating the video script | backend/src/app.js, .env.example |
 | C02 | Nadiah | Claude (Opus 5.5) | Checking the registry-owner part of the video | — |
 | C03 | Nadiah | Claude (Opus 5.5) | Updating the deployment documentation and AI usage declaration | README.md, AI_USAGE.md |
-| C04 | Shahad | ChatGPT | Writing the script for the guest part of the video | — |
+| C04 | Shahad | ChatGPT (GPT-5.6) | Writing the script for the guest part of the video | — |
 | C05 | Elham | ChatGPT (GPT-6.1) | Deploying Omnia on Render and adding a mobile log-out menu to the admin page | src/pages/admin/AdminPage.jsx |
 
 Artifacts A01–A05 are listed in the Phase 6 AI Declaration and submitted on Blackboard with the full conversations in the Phase 6 AI Evidence ZIP.
