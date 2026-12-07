@@ -1,6 +1,8 @@
 # Omnia – Gift Registry
 
-**SWE 363 Term Project · KFUPM · Milestone 5: Back-End (Node.js, Express, MongoDB)**
+**SWE 363 Term Project · KFUPM · Milestone 6: Deployment**
+
+**Live site:** https://omnia-c79k.onrender.com
 
 Omnia is a gift registry web app. Registry owners create wishlists for occasions such as birthdays, graduations, weddings and Eid, add gifts (by pasting a product link or by hand) and share a link. Guests open the link to reserve a gift or join a group gift, and admins keep the platform safe.
 
@@ -21,7 +23,7 @@ https://www.figma.com/design/pVNYAJ6BCqrFEAcvEnO6Fl/Omnia-%E2%80%93-Milestone-3-
 7. [Testing](#testing)
 8. [Security](#security)
 9. [Screens and routes](#screens-and-routes)
-10. [Known limitations](#known-limitations)
+10. [Deployment](#deployment) · [Known limitations](#known-limitations)
 11. [Team](#team) · [AI use](#ai-use)
 
 ---
@@ -527,13 +529,32 @@ Screen numbers (W1–W26) match the Figma file.
 
 ---
 
+## Deployment
+
+The front-end and back-end run as one Render web service: Express serves the API under `/api` and the built React app (`dist/`) for every other path. The database is MongoDB Atlas.
+
+| Setting | Value |
+|---|---|
+| Branch | `main` |
+| Build command | `npm install --include=dev && npm run build && npm --prefix backend install --omit=dev` |
+| Start command | `npm --prefix backend start` |
+| Environment variables | `NODE_ENV`, `MONGODB_URI`, `SESSION_SECRET`, `CLIENT_ORIGIN`, `EMAIL_MODE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` |
+
+Secret values are set only in Render's **Environment** page, never in the repository. Atlas **Network Access** allows Render's outbound IP ranges.
+
+Health check: https://omnia-c79k.onrender.com/api/health
+
+To publish a change: push to `main`, then in Render choose **Manual Deploy → Deploy latest commit**.
+
+---
+
 ## Known limitations
 
 - **Gift photos** are added as an image link. Uploading a photo from the device is planned.
 - **Product previews:** some stores (for example Amazon) often hide price and image from servers. The owner then completes them on the form.
 - **Emails** are generated but not sent in `EMAIL_MODE=test`; real sending needs SMTP settings.
 - **Anonymous names:** a guest who hides her name is hidden on the owner's dashboard, but the group gift page shows contributor names to everyone with the wishlist link, so contributors can coordinate.
-- The app is not deployed yet (Milestone 6).
+- **Free hosting:** the site runs on Render's free plan, which sleeps after about 15 minutes without visitors. The first visit after that can take up to a minute to load.
 
 ---
 
