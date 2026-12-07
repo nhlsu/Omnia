@@ -162,7 +162,7 @@ Only the names are listed here. Every member keeps her own values; real values a
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for `seed:accounts` | The admin account to create (password: at least 12 characters, with a letter and a number) |
 | `DEMO_OWNER_EMAIL` | for `seed:owner` | Email of an existing owner account that will own the demo wishlist |
 | `EMAIL_MODE` | yes | `test` (emails are generated but not sent; not allowed in production) or `smtp` |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | for `smtp` | Email server settings (port 587 STARTTLS, 465 TLS) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | for `smtp` | Email server settings (port 587 STARTTLS, 465 TLS; the live site uses Brevo on port 2525, because Render's free plan blocks 25, 465 and 587) |
 
 ### Front-end (`.env.local`, optional)
 
@@ -552,7 +552,6 @@ To publish a change: push to `main`, then in Render choose **Manual Deploy → D
 
 - **Gift photos** are added as an image link. Uploading a photo from the device is planned.
 - **Product previews:** some stores (for example Amazon) often hide price and image from servers. The owner then completes them on the form.
-- **Emails** are generated but not sent in `EMAIL_MODE=test`; real sending needs SMTP settings.
 - **Anonymous names:** a guest who hides her name is hidden on the owner's dashboard, but the group gift page shows contributor names to everyone with the wishlist link, so contributors can coordinate.
 - **Free hosting:** the site runs on Render's free plan, which sleeps after about 15 minutes without visitors. The first visit after that can take up to a minute to load.
 
